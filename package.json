@@ -10,9 +10,13 @@
     "lint": "tsc --noEmit",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
-    "db:reset": "prisma db push --force-reset && prisma db seed",
-    "setup": "prisma db push && prisma db seed",
-    "postinstall": "prisma generate"
+    "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts",
+    "setup": "tsx prisma/seed.ts",
+    "postinstall": "prisma generate",
+    "desktop:prepara": "node scripts/prepara-desktop.mjs",
+    "desktop:avvia": "npm run desktop:prepara && electron desktop",
+    "desktop:exe": "npm run desktop:prepara && electron-builder --projectDir desktop --win nsis",
+    "desktop:exe-da-linux": "npm run desktop:prepara && electron-builder --projectDir desktop --win --dir -c.win.signAndEditExecutable=false"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -32,6 +36,8 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
     "prisma": "^6.19.3",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",

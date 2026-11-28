@@ -2,7 +2,9 @@
 // SQLite: nessuna configurazione esterna, il file vive in prisma/dev.db
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // "windows": motore incluso nell'installer .exe anche quando si compila da Linux/macOS
+  binaryTargets = ["native", "windows"]
 }
 
 datasource db {
