@@ -1,0 +1,334 @@
+"use client";
+
+import { useState } from "react";
+import { Save, PlugZap, Upload, Trash2, ExternalLink } from "lucide-react";
+import { Bottone, Avviso, Card } from "@/components/ui";
+import { api } from "@/lib/client-fetch";
+
+export type Imp = {
+  modello: string;
+  filosofia: string;
+  regoleProblematiche: string;
+  tonoVoce: string;
+  nomePalestra: string;
+  sottotitolo: string;
+  colorePrimario: string;
+  coloreSecondario: string;
+  piePagina: string;
+  noteRiscaldamento: string;
+  logo: string;
+  eserciziPerPagina: number;
+  mostraDatiFisici: boolean;
+  apiKeyMascherata: string;
+  apiKeyOrigine: "impostazioni" | "env" | "assente";
+  modelliSuggeriti: { id: string; etichetta: string }[];
+};
+
+function useSalvataggio(onSalvato: () => void) {
+  const [salvando, setSalvando] = useState(false);
+  const [esito, setEsito] = useState<{ tipo: "errore" | "successo"; testo: string } | null>(null);
+  async function salva(dati: Partial<Imp> & { apiKey?: string }, messaggio = "Impostazioni salvate.") {
+    setSalvando(true);
+    setEsito(null);
+    try {
+      await api("/api/impostazioni", { method: "PUT", json: dati });
+      setEsito({ tipo: "successo", testo: messaggio });
+      onSalvato();
+      return true;
+    } catch (e) {
+      setEsito({ tipo: "errore", testo: (e as Error).message });
+      return false;
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return { salvando, esito, setEsito, salva };
+}
+
+/* ---------------------------- Collegamento AI ---------------------------- */
+
+export function TabApi({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }) {
+  const [chiave, setChiave] = useState("");
+  const [modello, setModello] = useState(imp.modello);
+  const [testando, setTestando] = useState(false);
+  const { salvando, esito, setEsito, salva } = useSalvataggio(onSalvato);
+
+  async function testa() {
+    setTestando(true);
+    setEsito(null);
+    try {
+      const r = await api<{ messaggio: string }>("/api/impostazioni/test", { method: "POST" });
+      setEsito({ tipo: "successo", testo: r.messaggio });
+    } catch (e) {
+      setEsito({ tipo: "errore", testo: (e as Error).message });
+    } finally {
+      setTestando(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-6">
+      <div>
+        <h2 className="text-lg font-bold">Chiave API di Anthropic</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Serve per collegare l&apos;app all&apos;intelligenza artificiale Claude. La trovi su{" "}
+          <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-brand-600 underline">
+            console.anthropic.com <ExternalLink className="h-3 w-3" />
+          </a>
+          .
+        </p>
+        <div className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">
+          Stato:{" "}
+          {imp.apiKeyOrigine === "assente" ? (
+            <b className="text-red-600">nessuna chiave configurata</b>
+          ) : (
+            <>
+              <b className="text-emerald-700">chiave presente</b> <code className="ml-1 text-slate-500">{imp.apiKeyMascherata}</code>
+              {imp.apiKeyOrigine === "env" && <span className="text-slate-500"> (dal file .env)</span>}
+            </>
+          )}
+        </div>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input
+            type="password"
+            className="campo flex-1 font-mono"
+            placeholder="sk-ant-…"
+            value={chiave}
+            onChange={(e) => setChiave(e.target.value)}
+            autoComplete="off"
+          />
+          <Bottone
+            grande
+            icona={<Save className="h-5 w-5" />}
+            caricamento={salvando}
+            disabled={!chiave.trim()}
+            onClick={async () => (await salva({ apiKey: chiave }, "Chiave salvata.")) && setChiave("")}
+          >
+            Salva chiave
+          </Bottone>
+        </div>
+        {imp.apiKeyOrigine === "impostazioni" && (
+          <button className="mt-2 text-sm text-slate-500 underline hover:text-red-600" onClick={() => confirm("Rimuovere la chiave salvata?") && salva({ apiKey: "" }, "Chiave rimossa.")}>
+            Rimuovi chiave salvata
+          </button>
+        )}
+      </div>
+
+      <div>
+        <h2 className="text-lg font-bold">Modello AI</h2>
+        <p className="mt-1 text-sm text-slate-500">Puoi scegliere uno dei modelli suggeriti o scrivere un altro identificativo di modello Claude.</p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input className="campo flex-1 font-mono" list="modelli" value={modello} onChange={(e) => setModello(e.target.value)} />
+          <datalist id="modelli">
+            {imp.modelliSuggeriti.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.etichetta}
+              </option>
+            ))}
+          </datalist>
+          <Bottone grande variante="secondario" icona={<Save className="h-5 w-5" />} caricamento={salvando} disabled={modello === imp.modello || !modello.trim()} onClick={() => salva({ modello })}>
+            Salva modello
+          </Bottone>
+        </div>
+        <ul className="mt-3 space-y-1 text-sm text-slate-600">
+          {imp.modelliSuggeriti.map((m) => (
+            <li key={m.id}>
+              <button className="font-mono text-brand-600 hover:underline" onClick={() => setModello(m.id)}>
+                {m.id}
+              </button>{" "}
+              — {m.etichetta.split("—")[1]?.trim()}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-5">
+        <Bottone grande variante="secondario" icona={<PlugZap className="h-5 w-5" />} caricamento={testando} onClick={testa}>
+          Prova il collegamento
+        </Bottone>
+      </div>
+      {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
+    </Card>
+  );
+}
+
+/* ------------------------------ Metodologia ------------------------------ */
+
+export function TabMetodologia({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }) {
+  const [f, setF] = useState({ filosofia: imp.filosofia, regoleProblematiche: imp.regoleProblematiche, tonoVoce: imp.tonoVoce });
+  const { salvando, esito, salva } = useSalvataggio(onSalvato);
+
+  const area = (k: keyof typeof f, titolo: string, aiuto: string, righe: number) => (
+    <label className="block">
+      <span className="text-lg font-bold">{titolo}</span>
+      <span className="mb-2 mt-0.5 block text-sm text-slate-500">{aiuto}</span>
+      <textarea className="campo font-[inherit] leading-relaxed" rows={righe} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+    </label>
+  );
+
+  return (
+    <Card className="space-y-6">
+      <p className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        Scrivi come parleresti a un nuovo istruttore della tua palestra. L&apos;AI seguirà queste regole in ogni scheda.
+      </p>
+      {area(
+        "filosofia",
+        "Filosofia di allenamento",
+        "Volume, schemi di serie e ripetizioni, tempi di recupero standard, uso di superserie/stripping, durata dei cicli, split preferiti per livello e obiettivo.",
+        10,
+      )}
+      {area(
+        "regoleProblematiche",
+        "Regole per problematiche fisiche",
+        "Cosa evitare e cosa preferire per infortuni comuni. Es. «In caso di lombalgia evitare stacchi da terra e squat con bilanciere libero».",
+        9,
+      )}
+      {area("tonoVoce", "Tono delle note tecniche", "Come devono essere scritte le note sugli esercizi: lunghezza, stile, abbreviazioni.", 3)}
+      <div className="flex items-center gap-3">
+        <Bottone grande icona={<Save className="h-5 w-5" />} caricamento={salvando} onClick={() => salva(f)}>
+          Salva metodologia
+        </Bottone>
+      </div>
+      {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
+    </Card>
+  );
+}
+
+/* ------------------------------- Layout PDF ------------------------------ */
+
+export function TabLayout({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }) {
+  const [f, setF] = useState({
+    nomePalestra: imp.nomePalestra,
+    sottotitolo: imp.sottotitolo,
+    colorePrimario: imp.colorePrimario,
+    coloreSecondario: imp.coloreSecondario,
+    piePagina: imp.piePagina,
+    noteRiscaldamento: imp.noteRiscaldamento,
+    logo: imp.logo,
+    eserciziPerPagina: imp.eserciziPerPagina,
+    mostraDatiFisici: imp.mostraDatiFisici,
+  });
+  const { salvando, esito, setEsito, salva } = useSalvataggio(onSalvato);
+
+  function caricaLogo(file: File | undefined) {
+    if (!file) return;
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      setEsito({ tipo: "errore", testo: "Il logo deve essere un'immagine PNG o JPG." });
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setEsito({ tipo: "errore", testo: "Il logo è troppo grande (massimo 2 MB)." });
+      return;
+    }
+    const r = new FileReader();
+    r.onload = () => setF((p) => ({ ...p, logo: String(r.result) }));
+    r.readAsDataURL(file);
+  }
+
+  const testo = (k: "nomePalestra" | "sottotitolo", etichetta: string) => (
+    <label>
+      <span className="etichetta">{etichetta}</span>
+      <input className="campo" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+    </label>
+  );
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      <Card className="space-y-5">
+        <div>
+          <span className="etichetta">Logo della palestra</span>
+          <div className="flex items-center gap-4">
+            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50">
+              {f.logo ? <img src={f.logo} alt="Logo" className="h-full w-full object-contain" /> : <span className="text-xs text-slate-400">Nessun logo</span>}
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50">
+                <Upload className="h-4 w-4" /> Carica logo (PNG/JPG)
+                <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => caricaLogo(e.target.files?.[0])} />
+              </label>
+              {f.logo && (
+                <button className="inline-flex items-center gap-1 text-sm text-red-600 hover:underline" onClick={() => setF({ ...f, logo: "" })}>
+                  <Trash2 className="h-4 w-4" /> Rimuovi
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        {testo("nomePalestra", "Nome della palestra (intestazione)")}
+        {testo("sottotitolo", "Sottotitolo (indirizzo, slogan…)")}
+        <div className="grid grid-cols-2 gap-4">
+          {(["colorePrimario", "coloreSecondario"] as const).map((k) => (
+            <label key={k}>
+              <span className="etichetta">{k === "colorePrimario" ? "Colore principale" : "Colore secondario"}</span>
+              <div className="flex items-center gap-2">
+                <input type="color" className="h-12 w-16 cursor-pointer rounded-lg border border-slate-300" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+                <input className="campo font-mono" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+              </div>
+            </label>
+          ))}
+        </div>
+        <label className="block">
+          <span className="etichetta">Note su riscaldamento ed esecuzione (stampate in fondo alla scheda)</span>
+          <textarea className="campo" rows={3} value={f.noteRiscaldamento} onChange={(e) => setF({ ...f, noteRiscaldamento: e.target.value })} />
+        </label>
+        <label className="block">
+          <span className="etichetta">Piè di pagina (contatti, avvertenze)</span>
+          <textarea className="campo" rows={2} value={f.piePagina} onChange={(e) => setF({ ...f, piePagina: e.target.value })} />
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label>
+            <span className="etichetta">Massimo esercizi per pagina</span>
+            <input
+              type="number"
+              min={3}
+              max={30}
+              className="campo"
+              value={f.eserciziPerPagina}
+              onChange={(e) => setF({ ...f, eserciziPerPagina: Number(e.target.value) || 10 })}
+            />
+          </label>
+          <label className="flex items-center gap-3 pt-7">
+            <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={f.mostraDatiFisici} onChange={(e) => setF({ ...f, mostraDatiFisici: e.target.checked })} />
+            <span className="font-medium">Stampa età, altezza e peso</span>
+          </label>
+        </div>
+        <Bottone grande icona={<Save className="h-5 w-5" />} caricamento={salvando} onClick={() => salva(f, "Layout salvato. Le prossime schede useranno questo aspetto.")}>
+          Salva layout
+        </Bottone>
+        {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
+      </Card>
+
+      {/* Mini anteprima */}
+      <div className="lg:sticky lg:top-6 lg:h-fit">
+        <div className="mb-2 text-sm font-semibold text-slate-500">Anteprima intestazione</div>
+        <div className="aspect-[210/297] overflow-hidden rounded-lg border border-slate-200 bg-white p-4 text-[8px] shadow-md">
+          <div className="flex items-center gap-2 border-b-[3px] pb-2" style={{ borderColor: f.colorePrimario }}>
+            {f.logo && <img src={f.logo} alt="" className="h-8 w-8 object-contain" />}
+            <div>
+              <div className="text-[11px] font-bold uppercase" style={{ color: f.coloreSecondario }}>
+                {f.nomePalestra || "Nome palestra"}
+              </div>
+              <div className="text-slate-500">{f.sottotitolo}</div>
+              <div className="text-[9px] font-bold" style={{ color: f.colorePrimario }}>
+                Titolo scheda
+              </div>
+            </div>
+          </div>
+          <div className="mt-2 h-6 rounded bg-slate-100" />
+          {[0, 1].map((g) => (
+            <div key={g} className="mt-2">
+              <div className="rounded-t px-1 py-0.5 font-bold text-white" style={{ background: f.coloreSecondario }}>
+                Giorno {g + 1}
+              </div>
+              <div className="h-1.5" style={{ background: f.colorePrimario }} />
+              {[0, 1, 2, 3].map((r) => (
+                <div key={r} className="h-2.5 border-b border-slate-100" />
+              ))}
+            </div>
+          ))}
+          <div className="mt-3 border-t border-slate-200 pt-1 text-[6px] text-slate-400">{f.piePagina}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
