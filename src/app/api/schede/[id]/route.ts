@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { gestisci, nonTrovato } from "@/lib/api";
+import { SchedaSchema } from "@/lib/scheda-schema";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -15,9 +16,25 @@ export const GET = gestisci(async (_req: Request, { params }: Ctx) => {
 
 export const PATCH = gestisci(async (req: Request, { params }: Ctx) => {
   const { id } = await params;
-  const { noteInterne } = z.object({ noteInterne: z.string() }).parse(await req.json());
-  const s = await prisma.scheda.update({ where: { id }, data: { noteInterne } });
-  return NextResponse.json({ id: s.id, noteInterne: s.noteInterne });
+  const { noteInterne, contenuto } = z
+    .object({ noteInterne: z.string().optional(), contenuto: SchedaSchema.optional() })
+    .parse(await req.json());
+  const s = await prisma.scheda.update({
+    where: { id },
+    data: {
+      ...(noteInterne !== undefined ? { noteInterne } : {}),
+      // Modifica rapida: il PDF viene rigenerato dal contenuto aggiornato
+      ...(contenuto
+        ? {
+            contenuto: JSON.stringify(contenuto),
+            titolo: contenuto.titoloScheda || "Scheda di allenamento",
+            durataSettimane: contenuto.durataSettimane,
+            obiettivo: contenuto.datiCliente.obiettivo,
+          }
+        : {}),
+    },
+  });
+  return NextResponse.json({ ...s, contenuto: JSON.parse(s.contenuto) });
 });
 
 export const DELETE = gestisci(async (_req: Request, { params }: Ctx) => {
