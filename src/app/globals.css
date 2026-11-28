@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #fff1f2;
+  --color-brand-100: #ffe4e6;
+  --color-brand-500: #f43f5e;
+  --color-brand-600: #e11d48;
+  --color-brand-700: #be123c;
+}
+
+html, body { height: 100%; }
+body { background: #f8fafc; color: #0f172a; }
+
+@layer components {
+/* Campi "invisibili" dell'editor: sembrano testo, diventano input al passaggio del mouse */
+.campo-inline {
+  @apply w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 outline-none transition;
+}
+.campo-inline:hover { @apply border-slate-200 bg-white; }
+.campo-inline:focus { @apply border-brand-500 bg-white ring-2 ring-brand-100; }
+
+.campo {
+  @apply w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100;
+}
+.etichetta { @apply mb-1.5 block text-sm font-semibold text-slate-700; }
+}

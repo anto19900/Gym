@@ -1,0 +1,85 @@
+// Schema database del gestionale palestra
+// SQLite: nessuna configurazione esterna, il file vive in prisma/dev.db
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Cliente {
+  id              String   @id @default(cuid())
+  nome            String
+  cognome         String
+  eta             Int?
+  sesso           String?
+  altezza         Int? // cm
+  peso            Float? // kg
+  obiettivo       String?
+  giorniSettimana Int?
+  problematiche   String   @default("") // infortuni, note mediche
+  note            String   @default("")
+  telefono        String   @default("")
+  email           String   @default("")
+  schede          Scheda[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([cognome, nome])
+}
+
+model Scheda {
+  id              String   @id @default(cuid())
+  clienteId       String
+  cliente         Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  titolo          String
+  obiettivo       String   @default("")
+  durataSettimane Int      @default(4)
+  // JSON completo della scheda (validato con Zod: vedi src/lib/scheda-schema.ts)
+  contenuto       String
+  noteInterne     String   @default("")
+  createdAt       DateTime @default(now())
+
+  @@index([clienteId, createdAt])
+}
+
+model Attrezzo {
+  id        String   @id @default(cuid())
+  nome      String
+  categoria String   @default("Altro")
+  attivo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// Schede storiche del titolare usate come esempi (few-shot) per Claude
+model SchedaEsempio {
+  id        String   @id @default(cuid())
+  titolo    String
+  contenuto String // testo della scheda (incollato o estratto da PDF/immagine)
+  attivo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+// Riga unica (id = 1) con tutte le impostazioni del generatore
+model Impostazioni {
+  id                  Int     @id @default(1)
+  apiKey              String  @default("")
+  modello             String  @default("claude-sonnet-5-5")
+  // Metodologia
+  filosofia           String  @default("")
+  regoleProblematiche String  @default("")
+  tonoVoce            String  @default("")
+  // Layout PDF
+  nomePalestra        String  @default("La Mia Palestra")
+  sottotitolo         String  @default("")
+  colorePrimario      String  @default("#E11D48")
+  coloreSecondario    String  @default("#111827")
+  piePagina           String  @default("")
+  noteRiscaldamento   String  @default("")
+  logo                String  @default("") // data URL (png/jpg)
+  eserciziPerPagina   Int     @default(10)
+  mostraDatiFisici    Boolean @default(true)
+}
