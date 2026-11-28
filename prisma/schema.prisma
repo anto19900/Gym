@@ -66,8 +66,13 @@ model SchedaEsempio {
 // Riga unica (id = 1) con tutte le impostazioni del generatore
 model Impostazioni {
   id                  Int     @id @default(1)
+  // "anthropic" (Claude, cloud) oppure "locale" (server compatibile OpenAI: Ollama, LM Studio, llama.cpp…)
+  provider            String  @default("anthropic")
   apiKey              String  @default("")
   modello             String  @default("claude-sonnet-5-5")
+  localUrl            String  @default("http://localhost:11434/v1")
+  localModello        String  @default("")
+  localApiKey         String  @default("")
   // Metodologia
   filosofia           String  @default("")
   regoleProblematiche String  @default("")

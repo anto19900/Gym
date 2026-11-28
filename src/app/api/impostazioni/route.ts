@@ -2,15 +2,20 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { gestisci } from "@/lib/api";
-import { getImpostazioni, mascheraChiave, chiaveApiEffettiva, MODELLI_SUGGERITI } from "@/lib/impostazioni";
+import { getImpostazioni, mascheraChiave, chiaveApiEffettiva, configLocale, MODELLI_SUGGERITI, SERVER_LOCALI } from "@/lib/impostazioni";
 
 export const dynamic = "force-dynamic";
 
 export const GET = gestisci(async () => {
-  const { apiKey, ...resto } = await getImpostazioni();
+  const { apiKey, localApiKey, ...resto } = await getImpostazioni();
   const effettiva = chiaveApiEffettiva(apiKey);
+  const locale = configLocale({ localUrl: resto.localUrl, localModello: resto.localModello, localApiKey });
   return NextResponse.json({
     ...resto,
+    localUrlEffettivo: locale.url,
+    localModelloEffettivo: locale.modello,
+    localApiKeyMascherata: mascheraChiave(localApiKey),
+    serverLocali: SERVER_LOCALI,
     apiKeyMascherata: mascheraChiave(effettiva),
     apiKeyOrigine: apiKey ? "impostazioni" : effettiva ? "env" : "assente",
     modelliSuggeriti: MODELLI_SUGGERITI,
@@ -21,6 +26,10 @@ const Aggiornamento = z
   .object({
     apiKey: z.string().trim(),
     modello: z.string().trim().min(1),
+    provider: z.enum(["anthropic", "locale"]),
+    localUrl: z.string().trim().min(1, "Indica l'indirizzo del server locale"),
+    localModello: z.string().trim(),
+    localApiKey: z.string().trim(),
     filosofia: z.string(),
     regoleProblematiche: z.string(),
     tonoVoce: z.string(),

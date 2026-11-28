@@ -3,6 +3,8 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { prisma } from "./prisma";
 import { getClient, capacitaModello, ErroreUtente } from "./anthropic";
+import { getImpostazioni, configLocale } from "./impostazioni";
+import { chiamataStrutturataLocale, chiamataTestoLocale } from "./llm-locale";
 import {
   SchedaSchema,
   TurnoChatSchema,
@@ -29,8 +31,8 @@ type Effort = "low" | "medium" | "high";
 
 /** Parte stabile del system prompt (metodologia, attrezzi, esempi): viene messa in cache. */
 async function systemStabile(): Promise<string> {
-  const [{ impostazioni: imp }, attrezzi, esempi] = await Promise.all([
-    getClient(),
+  const [imp, attrezzi, esempi] = await Promise.all([
+    getImpostazioni(),
     prisma.attrezzo.findMany({ where: { attivo: true }, orderBy: [{ categoria: "asc" }, { nome: "asc" }] }),
     prisma.schedaEsempio.findMany({ where: { attivo: true }, orderBy: { createdAt: "asc" } }),
   ]);
@@ -140,7 +142,7 @@ export function schedaInTesto(s: Scheda): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Chiamata strutturata a Claude                                       */
+/* Chiamata strutturata (Claude oppure AI locale)                      */
 /* ------------------------------------------------------------------ */
 
 async function chiamataStrutturata<S extends z.ZodType>(opts: {
@@ -148,8 +150,20 @@ async function chiamataStrutturata<S extends z.ZodType>(opts: {
   system: Anthropic.Beta.BetaTextBlockParam[];
   messages: Anthropic.Beta.BetaMessageParam[];
   maxTokens: number;
+  /** Limite di token per l'AI locale (più basso: i modelli locali hanno contesti piccoli). */
+  maxTokensLocale: number;
   effort: Effort;
 }): Promise<z.infer<S>> {
+  const imp = await getImpostazioni();
+  if (imp.provider === "locale") {
+    return chiamataStrutturataLocale(configLocale(imp), {
+      schema: opts.schema,
+      system: opts.system.map((b) => b.text).join("\n\n"),
+      messages: opts.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content as string })),
+      maxTokens: opts.maxTokensLocale,
+    });
+  }
+
   const { client, modello } = await getClient();
   const cap = capacitaModello(modello);
 
@@ -232,6 +246,7 @@ export async function turnoChat(messaggi: MessaggioChat[], ctx: ContestoChat): P
     system: blocchiSystem(stabile, `${dinamico}\n${ISTRUZIONI_CHAT}`),
     messages: normalizzaMessaggi(messaggi),
     maxTokens: 8000,
+    maxTokensLocale: 2048,
     effort: "low",
   });
 }
@@ -286,12 +301,35 @@ Requisiti:
       },
     ],
     maxTokens: 32000,
+    maxTokensLocale: 8192,
     effort: "medium",
   });
 }
 
 /** Trascrive una scheda caricata come PDF o immagine in testo semplice (per l'archivio esempi). */
+const ISTRUZIONI_TRASCRIZIONE =
+  "Questa è una scheda di allenamento di una palestra. Trascrivila fedelmente in testo semplice, mantenendo struttura delle giornate, nomi degli esercizi esattamente come scritti, serie, ripetizioni, recuperi e note. Usa una riga per esercizio nel formato: Nome esercizio | serie | ripetizioni | recupero | note. Rispondi solo con la trascrizione, senza commenti.";
+
 export async function estraiTestoDaFile(base64: string, mediaType: string): Promise<string> {
+  const imp = await getImpostazioni();
+  if (imp.provider === "locale") {
+    if (mediaType === "application/pdf")
+      throw new ErroreUtente(
+        "Con l'AI locale non è possibile leggere i PDF. Carica una foto/screenshot della scheda (serve un modello con visione, es. qwen2.5vl, llava, gemma3) oppure usa «Incolla il testo».",
+      );
+    if (!["image/png", "image/jpeg", "image/webp"].includes(mediaType))
+      throw new ErroreUtente("Formato non supportato. Carica un'immagine PNG o JPG.");
+    return chiamataTestoLocale(configLocale(imp), [
+      {
+        role: "user",
+        content: [
+          { type: "image_url", image_url: { url: `data:${mediaType};base64,${base64}` } },
+          { type: "text", text: ISTRUZIONI_TRASCRIZIONE },
+        ],
+      },
+    ]);
+  }
+
   const { client, modello } = await getClient();
   const cap = capacitaModello(modello);
 
@@ -316,10 +354,7 @@ export async function estraiTestoDaFile(base64: string, mediaType: string): Prom
         role: "user",
         content: [
           blocco,
-          {
-            type: "text",
-            text: "Questa è una scheda di allenamento di una palestra. Trascrivila fedelmente in testo semplice, mantenendo struttura delle giornate, nomi degli esercizi esattamente come scritti, serie, ripetizioni, recuperi e note. Usa una riga per esercizio nel formato: Nome esercizio | serie | ripetizioni | recupero | note. Rispondi solo con la trascrizione, senza commenti.",
-          },
+          { type: "text", text: ISTRUZIONI_TRASCRIZIONE },
         ],
       },
     ],
@@ -333,8 +368,17 @@ export async function estraiTestoDaFile(base64: string, mediaType: string): Prom
     .trim();
 }
 
-/** Verifica che chiave e modello funzionino. */
+/** Verifica che il collegamento all'AI (cloud o locale) funzioni. Restituisce una descrizione. */
 export async function testCollegamento(): Promise<string> {
+  const imp = await getImpostazioni();
+  if (imp.provider === "locale") {
+    const cfg = configLocale(imp);
+    const t0 = Date.now();
+    const risposta = await chiamataTestoLocale(cfg, [{ role: "user", content: "Rispondi solo con la parola: OK" }], 200);
+    const sec = ((Date.now() - t0) / 1000).toFixed(1);
+    return `AI locale "${cfg.modello}" su ${cfg.url} (risposta in ${sec}s: «${risposta.slice(0, 40)}»)`;
+  }
+
   const { client, modello } = await getClient();
   const cap = capacitaModello(modello);
   const r = await client.messages.create({
@@ -343,5 +387,5 @@ export async function testCollegamento(): Promise<string> {
     ...(cap.effort ? { output_config: { effort: "low" as const } } : {}),
     messages: [{ role: "user", content: "Rispondi solo: OK" }],
   });
-  return r.model;
+  return `Claude «${r.model}» (Anthropic)`;
 }

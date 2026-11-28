@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Save, PlugZap, Upload, Trash2, ExternalLink } from "lucide-react";
+import { Save, PlugZap, Upload, Trash2, ExternalLink, Cloud, Server, Search, Check } from "lucide-react";
 import { Bottone, Avviso, Card } from "@/components/ui";
 import { api } from "@/lib/client-fetch";
 
@@ -22,12 +22,19 @@ export type Imp = {
   apiKeyMascherata: string;
   apiKeyOrigine: "impostazioni" | "env" | "assente";
   modelliSuggeriti: { id: string; etichetta: string }[];
+  provider: "anthropic" | "locale";
+  localUrl: string;
+  localModello: string;
+  localUrlEffettivo: string;
+  localModelloEffettivo: string;
+  localApiKeyMascherata: string;
+  serverLocali: { nome: string; url: string }[];
 };
 
 function useSalvataggio(onSalvato: () => void) {
   const [salvando, setSalvando] = useState(false);
   const [esito, setEsito] = useState<{ tipo: "errore" | "successo"; testo: string } | null>(null);
-  async function salva(dati: Partial<Imp> & { apiKey?: string }, messaggio = "Impostazioni salvate.") {
+  async function salva(dati: Partial<Imp> & { apiKey?: string; localApiKey?: string }, messaggio = "Impostazioni salvate.") {
     setSalvando(true);
     setEsito(null);
     try {
@@ -48,6 +55,186 @@ function useSalvataggio(onSalvato: () => void) {
 /* ---------------------------- Collegamento AI ---------------------------- */
 
 export function TabApi({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }) {
+  const { salvando, esito, salva } = useSalvataggio(onSalvato);
+  const OPZIONI = [
+    { id: "anthropic" as const, titolo: "Claude (Anthropic)", testo: "Nel cloud. Massima qualità, serve una chiave API a pagamento.", icona: Cloud },
+    { id: "locale" as const, titolo: "AI locale", testo: "Sul tuo computer: Ollama, LM Studio, llama.cpp… Gratis e privato.", icona: Server },
+  ];
+  return (
+    <div className="space-y-6">
+      <Card>
+        <h2 className="text-lg font-bold">Quale intelligenza artificiale vuoi usare?</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {OPZIONI.map(({ id, titolo, testo, icona: Icona }) => {
+            const attivo = imp.provider === id;
+            return (
+              <button
+                key={id}
+                disabled={salvando}
+                onClick={() => !attivo && salva({ provider: id }, `Ora l'app usa: ${titolo}.`)}
+                className={`relative flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition ${
+                  attivo ? "border-brand-600 bg-brand-50" : "border-slate-200 hover:border-slate-300"
+                }`}
+              >
+                <Icona className={`mt-0.5 h-7 w-7 shrink-0 ${attivo ? "text-brand-600" : "text-slate-400"}`} />
+                <div>
+                  <div className="font-bold">{titolo}</div>
+                  <div className="text-sm text-slate-500">{testo}</div>
+                </div>
+                {attivo && <Check className="absolute right-3 top-3 h-5 w-5 text-brand-600" />}
+              </button>
+            );
+          })}
+        </div>
+        {esito && (
+          <div className="mt-4">
+            <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>
+          </div>
+        )}
+      </Card>
+      {imp.provider === "locale" ? <SezioneLocale imp={imp} onSalvato={onSalvato} /> : <SezioneClaude imp={imp} onSalvato={onSalvato} />}
+    </div>
+  );
+}
+
+function BottoneTest() {
+  const [testando, setTestando] = useState(false);
+  const [esito, setEsito] = useState<{ tipo: "errore" | "successo"; testo: string } | null>(null);
+  async function testa() {
+    setTestando(true);
+    setEsito(null);
+    try {
+      const r = await api<{ messaggio: string }>("/api/impostazioni/test", { method: "POST" });
+      setEsito({ tipo: "successo", testo: r.messaggio });
+    } catch (e) {
+      setEsito({ tipo: "errore", testo: (e as Error).message });
+    } finally {
+      setTestando(false);
+    }
+  }
+  return (
+    <div className="space-y-3 border-t border-slate-100 pt-5">
+      <Bottone grande variante="secondario" icona={<PlugZap className="h-5 w-5" />} caricamento={testando} onClick={testa}>
+        {testando ? "Prova in corso…" : "Prova il collegamento"}
+      </Bottone>
+      {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
+    </div>
+  );
+}
+
+function SezioneLocale({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }) {
+  const [url, setUrl] = useState(imp.localUrl);
+  const [modello, setModello] = useState(imp.localModello);
+  const [chiave, setChiave] = useState("");
+  const [modelli, setModelli] = useState<string[] | null>(null);
+  const [cercando, setCercando] = useState(false);
+  const { salvando, esito, setEsito, salva } = useSalvataggio(onSalvato);
+
+  async function cercaModelli() {
+    setCercando(true);
+    setEsito(null);
+    try {
+      const r = await api<{ modelli: string[]; url: string }>("/api/impostazioni/modelli-locali", { method: "POST", json: { url, apiKey: chiave } });
+      setModelli(r.modelli);
+      if (r.modelli.length === 0) setEsito({ tipo: "errore", testo: `Server raggiunto (${r.url}) ma non ci sono modelli installati. Con Ollama: ollama pull qwen2.5:14b` });
+      else if (!modello && r.modelli.length) setModello(r.modelli[0]);
+    } catch (e) {
+      setModelli(null);
+      setEsito({ tipo: "errore", testo: (e as Error).message });
+    } finally {
+      setCercando(false);
+    }
+  }
+
+  const modificato = url !== imp.localUrl || modello !== imp.localModello || chiave.trim() !== "";
+
+  return (
+    <Card className="space-y-6">
+      <div>
+        <h2 className="text-lg font-bold">Indirizzo del server AI locale</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Funziona con qualsiasi programma che offre un&apos;API «compatibile OpenAI». Scegli il tuo programma per compilare l&apos;indirizzo:
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {imp.serverLocali.map((s) => (
+            <button
+              key={s.nome}
+              onClick={() => setUrl(s.url)}
+              className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${url === s.url ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 hover:bg-slate-50"}`}
+            >
+              {s.nome}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input className="campo flex-1 font-mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://localhost:11434/v1" />
+          <Bottone grande variante="secondario" icona={<Search className="h-5 w-5" />} caricamento={cercando} onClick={cercaModelli}>
+            Cerca modelli
+          </Bottone>
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-lg font-bold">Modello</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Consigliati per le schede: <b>Qwen 2.5/3 (14B o più)</b>, <b>Mistral Small</b>, <b>Llama 3.1 8B+</b>, <b>Gemma 3 12B+</b>. Per leggere le foto delle schede serve un modello con visione (es. qwen2.5vl, gemma3).
+        </p>
+        {modelli && modelli.length > 0 ? (
+          <select className="campo mt-3 font-mono" value={modello} onChange={(e) => setModello(e.target.value)}>
+            {!modelli.includes(modello) && modello && <option value={modello}>{modello}</option>}
+            {modelli.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        ) : (
+          <input className="campo mt-3 font-mono" value={modello} onChange={(e) => setModello(e.target.value)} placeholder="es. qwen2.5:14b — oppure premi «Cerca modelli»" />
+        )}
+      </div>
+
+      <div>
+        <h2 className="text-lg font-bold">Chiave API locale <span className="text-sm font-normal text-slate-400">(facoltativa)</span></h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Serve solo se il tuo server la richiede (es. vLLM con --api-key). {imp.localApiKeyMascherata && <>Attuale: <code>{imp.localApiKeyMascherata}</code></>}
+        </p>
+        <input type="password" className="campo mt-3 font-mono" value={chiave} onChange={(e) => setChiave(e.target.value)} autoComplete="off" placeholder="lascia vuoto se non serve" />
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Bottone
+          grande
+          icona={<Save className="h-5 w-5" />}
+          caricamento={salvando}
+          disabled={!modificato || !url.trim()}
+          onClick={async () => {
+            const ok = await salva({ localUrl: url, localModello: modello, ...(chiave.trim() ? { localApiKey: chiave } : {}) }, "Impostazioni dell'AI locale salvate.");
+            if (ok) setChiave("");
+          }}
+        >
+          Salva
+        </Bottone>
+        {imp.localApiKeyMascherata && (
+          <Bottone variante="fantasma" onClick={() => salva({ localApiKey: "" }, "Chiave locale rimossa.")}>
+            Rimuovi chiave locale
+          </Bottone>
+        )}
+      </div>
+      {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
+
+      <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+        In uso ora: <code className="font-semibold">{imp.localModelloEffettivo || "(nessun modello)"}</code> su <code>{imp.localUrlEffettivo}</code>.
+        <br />
+        Nota: le AI locali sono più lente e meno precise di Claude; la generazione di una scheda può richiedere qualche minuto.
+        <br />
+        Con <b>Ollama</b> aumenta la memoria di contesto (di base è troppo piccola per le istruzioni della palestra): avvialo con{" "}
+        <code className="rounded bg-white px-1">OLLAMA_CONTEXT_LENGTH=16384 ollama serve</code>. In LM Studio imposta «Context Length» ad almeno 16384.
+      </div>
+
+      <BottoneTest />
+    </Card>
+  );
+}
+
+function SezioneClaude({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }) {
   const [chiave, setChiave] = useState("");
   const [modello, setModello] = useState(imp.modello);
   const [testando, setTestando] = useState(false);
