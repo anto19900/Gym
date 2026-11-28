@@ -1,0 +1,9 @@
+{
+  "name": "gym-schede",
+  "productName": "Gym Schede",
+  "version": "1.0.0",
+  "description": "Gestionale palestra e generatore di schede di allenamento",
+  "author": "Gym Schede",
+  "main": "main.cjs",
+  "license": "UNLICENSED"
+}

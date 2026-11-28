@@ -4,7 +4,9 @@ Gestionale web per palestre che genera **schede di allenamento in PDF** partendo
 
 ## Avvio rapido
 
-Requisiti: **Node.js 20+**.
+Requisiti: **Node.js 22+** (consigliata l'ultima LTS).
+
+Stack: Next.js 16 · React 19 · TypeScript 7 · Tailwind CSS 4 · Prisma 7 (SQLite tramite driver libSQL) · Anthropic SDK · @react-pdf/renderer · Electron 45.
 
 ```bash
 npm install
@@ -41,7 +43,9 @@ Produzione: `npm run build && npm start`.
 ```
 prisma/
   schema.prisma        Cliente, Scheda, Attrezzo, SchedaEsempio, Impostazioni
-  seed.ts              dati iniziali
+  seed.ts              inizializza il DB di sviluppo
+desktop/               app Electron (main.cjs) e configurazione installer
+src/lib/db/            migrazioni SQL, inizializzazione automatica, dati iniziali
 src/lib/
   scheda-schema.ts     schemi Zod: Scheda (contratto AI ↔ DB ↔ PDF) e TurnoChat
   ai.ts                prompt, chiamate a Claude con structured outputs
@@ -62,6 +66,49 @@ src/app/               pagine: nuova-scheda, clienti, clienti/[id], impostazioni
 Predefinito: `claude-sonnet-5-5` (l'ultimo Sonnet). Si cambia da Impostazioni (suggeriti anche `claude-opus-5-5` per la massima qualità e `claude-haiku-5-5` per il minimo costo) o con `ANTHROPIC_MODEL` in `.env`. È possibile scrivere qualsiasi ID di modello Claude.
 
 Sui modelli che lo supportano l'app attiva il **fallback lato server** (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`): se il modello rifiuta una richiesta per i filtri di sicurezza, l'API la ripete automaticamente su un modello alternativo.
+
+## Programma per Windows (.exe)
+
+L'app è disponibile anche come **programma desktop per Windows** con installer `.exe` "a un clic": dentro ci sono già il motore (Node.js di Electron), il server, il database e tutte le dipendenze, quindi **sul PC del cliente non va installato nient'altro**.
+
+### Come ottenere l'installer
+
+Il file `GymSchede-Setup-<versione>.exe` viene compilato automaticamente su Windows da GitHub Actions (`.github/workflows/installer-windows.yml`):
+
+- **ad ogni push**: su GitHub vai in *Actions → Installer Windows*, apri l'ultima esecuzione e scarica `GymSchede-Setup-Windows` dalla sezione *Artifacts* (è uno zip che contiene l'`.exe`);
+- **per una versione ufficiale**: aggiorna `version` in `package.json`, crea e pubblica un tag (`git tag v1.0.1` e poi `git push origin v1.0.1`): l'installer compare tra le *Releases*, con un link stabile da scaricare;
+- **a mano**: *Actions → Installer Windows → Run workflow*.
+
+Da un PC Windows con Node.js lo si può compilare anche in locale con `npm ci` e poi `npm run desktop:exe` (il risultato è in `dist-desktop/`).
+
+### Installazione dal cliente
+
+1. Fai doppio clic su `GymSchede-Setup-x.y.z.exe`: si installa in pochi secondi, senza domande e senza permessi di amministratore, e si apre da solo.
+2. Trovi l'icona **Gym Schede** sul desktop e nel menu Start.
+3. Al primo avvio il database si crea da solo con i dati di esempio; poi configura l'AI in *Impostazioni → Collegamento AI*.
+
+Il programma non è firmato digitalmente, quindi la prima volta Windows SmartScreen può mostrare «Windows ha protetto il PC»: clicca **Ulteriori informazioni → Esegui comunque**.
+
+### Dove sono i dati (e perché non si perdono)
+
+| Cosa | Dove |
+|---|---|
+| Database (clienti, schede, impostazioni, chiave API) | `%APPDATA%\Gym Schede\dati\gym.db` |
+| Backup automatici (uno al giorno, ultimi 15) | `%APPDATA%\Gym Schede\dati\backup\` |
+| PDF scaricati (cartella proposta) | `Documenti\Schede Palestra\` |
+| Log | `%APPDATA%\Gym Schede\log\server.log` |
+
+I dati stanno nella cartella dell'utente, separati dal programma: **restano dopo il riavvio del PC, dopo un aggiornamento** (basta installare sopra il nuovo `.exe`) **e anche dopo la disinstallazione**. Le nuove versioni aggiornano lo schema del database da sole all'avvio (`src/lib/db/migrazioni.ts`).
+
+Dal menu **File** si può salvare un backup su chiavetta, ripristinarne uno e aprire le cartelle dei dati e dei PDF.
+
+### Come funziona
+
+- `desktop/main.cjs` (Electron) mostra una schermata di avvio, avvia il server Next.js "standalone" con il Node.js interno di Electron, solo su `127.0.0.1` (non è raggiungibile da altri PC), e apre la finestra. Alla chiusura ferma il server.
+- `scripts/prepara-desktop.mjs` crea il server autonomo (`.next/standalone`) con file statici, client Prisma, driver nativo libSQL (N-API: funziona anche dentro Electron) e font PDF.
+- `desktop/electron-builder.yml` crea l'installer NSIS (un clic, per utente).
+- Un'unica istanza: se si riapre l'icona si torna alla finestra già aperta.
+- L'AI locale funziona anche qui: con Ollama/LM Studio sullo stesso PC basta l'indirizzo `localhost`.
 
 ## AI locale (Ollama, LM Studio, llama.cpp…)
 
@@ -91,13 +138,20 @@ Limiti: la lettura delle schede esempio da **PDF** richiede Claude; con l'AI loc
 
 L'app chiama il server locale **dal lato server** (Next.js): l'indirizzo `localhost` si riferisce quindi al computer su cui gira l'app. Se l'app e il modello sono su macchine diverse, usa l'IP della macchina con il modello (es. `http://192.168.1.20:11434/v1`, con Ollama avviato con `OLLAMA_HOST=0.0.0.0`).
 
+### Database e Prisma 7
+
+- L'indirizzo del database per i comandi Prisma è in `prisma.config.ts`; l'app crea il client in `src/lib/db/client.ts` con l'adapter **libSQL** (`DATABASE_URL`, predefinito `file:./prisma/dev.db`, relativo alla cartella del progetto).
+- Lo schema si crea e si aggiorna da solo all'avvio dell'app (`src/instrumentation.ts` → `src/lib/db/inizializza.ts`): non serve `prisma db push`.
+
 ## Script
 
 | Comando | Descrizione |
 |---|---|
 | `npm run dev` | sviluppo |
 | `npm run build` / `npm start` | build e avvio di produzione |
-| `npm run setup` | crea il DB e inserisce i dati iniziali (idempotente) |
+| `npm run setup` | crea/aggiorna il DB (migrazioni) e inserisce i dati iniziali (idempotente) |
+| `npm run desktop:avvia` | prova l'app desktop (Electron) sul proprio PC |
+| `npm run desktop:exe` | crea l'installer Windows in `dist-desktop/` (da eseguire su Windows) |
 | `npm run db:reset` | **cancella** il DB e lo ricrea con i dati iniziali |
 | `npm run lint` | controllo dei tipi TypeScript |
 

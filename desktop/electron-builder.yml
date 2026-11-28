@@ -1,0 +1,38 @@
+# Configurazione dell'installer Windows (.exe). Avvio dalla cartella principale: npm run desktop:exe
+# electron-builder lavora dentro desktop/ (nessuna dipendenza npm): il server Next.js
+# già pronto (.next/standalone, con le sue node_modules) viene aggiunto come risorsa esterna.
+appId: it.gymschede.app
+productName: Gym Schede
+electronVersion: 45.5.0
+directories:
+  app: .
+  output: ../dist-desktop
+  buildResources: ../build
+files:
+  - main.cjs
+  - icon.png
+  - package.json
+extraResources:
+  # Si parte da ".next" (non da ".next/standalone") perché electron-builder scarta sempre
+  # la cartella node_modules che si trova alla radice di una risorsa.
+  - from: ../.next
+    to: .
+    filter:
+      - standalone/**/*
+      - standalone/.next/**/*
+      - standalone/node_modules/**/*
+      - standalone/node_modules/.prisma/**/*
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: ../build/icon.png
+nsis:
+  oneClick: true                  # installazione con un clic, senza domande
+  perMachine: false               # per l'utente corrente: non servono permessi di amministratore
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Gym Schede
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false # i dati dei clienti restano anche disinstallando
+  artifactName: GymSchede-Setup-${version}.exe

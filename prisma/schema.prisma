@@ -5,9 +5,10 @@ generator client {
   provider = "prisma-client-js"
 }
 
+// Prisma 7: l'indirizzo del database è in prisma.config.ts (comandi CLI) e in
+// src/lib/db/client.ts (applicazione, tramite l'adapter libSQL).
 datasource db {
   provider = "sqlite"
-  url      = env("DATABASE_URL")
 }
 
 model Cliente {
