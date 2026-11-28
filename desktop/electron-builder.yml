@@ -3,7 +3,7 @@
 # già pronto (.next/standalone, con le sue node_modules) viene aggiunto come risorsa esterna.
 appId: it.gymschede.app
 productName: Gym Schede
-electronVersion: 45.2.3
+electronVersion: 45.5.0
 directories:
   app: .
   output: ../dist-desktop

@@ -21,14 +21,20 @@ console.log("▶ Copia file statici…");
 fs.cpSync(path.join(root, ".next", "static"), path.join(standalone, ".next", "static"), { recursive: true });
 if (fs.existsSync(path.join(root, "public"))) fs.cpSync(path.join(root, "public"), path.join(standalone, "public"), { recursive: true });
 
-console.log("▶ Copia motori Prisma…");
+console.log("▶ Copia client Prisma e driver SQLite (libSQL)…");
 const srcPrisma = path.join(root, "node_modules", ".prisma", "client");
 const dstPrisma = path.join(standalone, "node_modules", ".prisma", "client");
 fs.mkdirSync(dstPrisma, { recursive: true });
 fs.cpSync(srcPrisma, dstPrisma, { recursive: true });
-const motori = fs.readdirSync(dstPrisma).filter((f) => f.includes("query_engine"));
-if (!motori.some((f) => f.includes("windows"))) throw new Error("Motore Prisma per Windows mancante: controlla binaryTargets in prisma/schema.prisma");
-console.log("  motori:", motori.join(", "));
+if (!fs.readdirSync(dstPrisma).some((f) => f.includes("query_compiler"))) throw new Error("Client Prisma incompleto: esegui npx prisma generate");
+// Il modulo nativo di libSQL viene caricato dinamicamente: il tracciamento di Next.js non lo vede
+for (const pkg of ["libsql", "@libsql", "@prisma/adapter-libsql", "@prisma/driver-adapter-utils", "@neon-rs", "detect-libc", "async-mutex", "js-base64", "promise-limit", "cross-fetch", "node-fetch", "ws"]) {
+  const src = path.join(root, "node_modules", pkg);
+  if (fs.existsSync(src)) fs.cpSync(src, path.join(standalone, "node_modules", pkg), { recursive: true });
+}
+const nativi = fs.readdirSync(path.join(standalone, "node_modules", "@libsql")).filter((d) => /^(win32|linux|darwin)-/.test(d));
+console.log("  driver nativi libSQL:", nativi.join(", "));
+if (process.platform === "win32" && !nativi.includes("win32-x64-msvc")) throw new Error("Driver libSQL per Windows mancante (@libsql/win32-x64-msvc)");
 
 console.log("▶ Copia completa dei pacchetti PDF (font standard inclusi)…");
 // Il tracciamento di Next.js non vede i file caricati dinamicamente (es. font di pdfkit)

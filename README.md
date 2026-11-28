@@ -4,7 +4,9 @@ Gestionale web per palestre che genera **schede di allenamento in PDF** partendo
 
 ## Avvio rapido
 
-Requisiti: **Node.js 20+**.
+Requisiti: **Node.js 22+** (consigliata l'ultima LTS).
+
+Stack: Next.js 16 · React 19 · TypeScript 7 · Tailwind CSS 4 · Prisma 7 (SQLite tramite driver libSQL) · Anthropic SDK · @react-pdf/renderer · Electron 45.
 
 ```bash
 npm install
@@ -103,7 +105,7 @@ Dal menu **File** si può salvare un backup su chiavetta, ripristinarne uno e ap
 ### Come funziona
 
 - `desktop/main.cjs` (Electron) mostra una schermata di avvio, avvia il server Next.js "standalone" con il Node.js interno di Electron, solo su `127.0.0.1` (non è raggiungibile da altri PC), e apre la finestra. Alla chiusura ferma il server.
-- `scripts/prepara-desktop.mjs` crea il server autonomo (`.next/standalone`) con file statici, motore Prisma per Windows e font PDF.
+- `scripts/prepara-desktop.mjs` crea il server autonomo (`.next/standalone`) con file statici, client Prisma, driver nativo libSQL (N-API: funziona anche dentro Electron) e font PDF.
 - `desktop/electron-builder.yml` crea l'installer NSIS (un clic, per utente).
 - Un'unica istanza: se si riapre l'icona si torna alla finestra già aperta.
 - L'AI locale funziona anche qui: con Ollama/LM Studio sullo stesso PC basta l'indirizzo `localhost`.
@@ -135,6 +137,11 @@ Come vengono gestiti i limiti dei modelli locali (`src/lib/llm-locale.ts`):
 Limiti: la lettura delle schede esempio da **PDF** richiede Claude; con l'AI locale si può caricare una **foto** (serve un modello con visione, es. `qwen2.5vl`, `gemma3`) o incollare il testo. Modelli consigliati: Qwen 2.5/3 da 14B in su, Mistral Small, Llama 3.1 8B+, Gemma 3 12B+; i modelli molto piccoli (≤ 3B) faticano a rispettare lo schema.
 
 L'app chiama il server locale **dal lato server** (Next.js): l'indirizzo `localhost` si riferisce quindi al computer su cui gira l'app. Se l'app e il modello sono su macchine diverse, usa l'IP della macchina con il modello (es. `http://192.168.1.20:11434/v1`, con Ollama avviato con `OLLAMA_HOST=0.0.0.0`).
+
+### Database e Prisma 7
+
+- L'indirizzo del database per i comandi Prisma è in `prisma.config.ts`; l'app crea il client in `src/lib/db/client.ts` con l'adapter **libSQL** (`DATABASE_URL`, predefinito `file:./prisma/dev.db`, relativo alla cartella del progetto).
+- Lo schema si crea e si aggiorna da solo all'avvio dell'app (`src/instrumentation.ts` → `src/lib/db/inizializza.ts`): non serve `prisma db push`.
 
 ## Script
 

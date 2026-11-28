@@ -2,10 +2,14 @@
  * Inizializza il database di sviluppo: applica le migrazioni e inserisce i dati iniziali.
  * Eseguito con `npm run setup` (o `npx prisma db seed`). Idempotente.
  */
-import { PrismaClient } from "@prisma/client";
 import { inizializzaDatabase } from "../src/lib/db/inizializza";
+import { creaPrismaClient } from "../src/lib/db/client";
 
-const prisma = new PrismaClient();
+try {
+  process.loadEnvFile();
+} catch {}
+
+const prisma = creaPrismaClient();
 
 inizializzaDatabase(prisma)
   .then(() => console.log("✅ Database pronto."))
