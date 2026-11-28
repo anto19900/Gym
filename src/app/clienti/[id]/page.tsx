@@ -3,7 +3,7 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Eye, Download, Copy, Trash2, Save, Sparkles, ChevronDown, ChevronUp, StickyNote, Check } from "lucide-react";
+import { ArrowLeft, Eye, Download, Copy, Trash2, Save, Sparkles, ChevronDown, ChevronUp, StickyNote, Check, Pencil, X, FileDown } from "lucide-react";
 import { Bottone, Avviso, Card } from "@/components/ui";
 import { SchedaEditor } from "@/components/SchedaEditor";
 import { api, scaricaFile } from "@/lib/client-fetch";
@@ -168,7 +168,7 @@ export default function ClientePage({ params }: { params: Promise<{ id: string }
         </Card>
 
         {/* Storico schede */}
-        <div>
+        <div className="min-w-0">
           <h2 className="mb-3 text-lg font-bold">Storico schede ({c.schede.length})</h2>
           {c.schede.length === 0 ? (
             <Card className="py-10 text-center text-slate-500">Nessuna scheda ancora per questo cliente.</Card>
@@ -198,8 +198,50 @@ function SchedaCard({
   onErrore: (m: string) => void;
   onEliminata: () => void;
 }) {
-  const [aperta, setAperta] = useState(false);
+  const [dati, setDati] = useState(s);
+  // La scheda più recente si apre subito, così è pronta da consultare o modificare
+  const [aperta, setAperta] = useState(recente);
+  const [bozza, setBozza] = useState<Scheda | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [salvataOk, setSalvataOk] = useState(false);
   const [note, setNote] = useState(s.noteInterne);
+  const modificata = bozza !== null && JSON.stringify(bozza) !== JSON.stringify(dati.contenuto);
+
+  // Avvisa se si chiude la pagina con modifiche non salvate
+  useEffect(() => {
+    if (!modificata) return;
+    const avvisa = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", avvisa);
+    return () => window.removeEventListener("beforeunload", avvisa);
+  }, [modificata]);
+
+  function iniziaModifica() {
+    setBozza(structuredClone(dati.contenuto));
+    setAperta(true);
+    setSalvataOk(false);
+  }
+
+  function annulla() {
+    if (modificata && !confirm("Annullare le modifiche non salvate?")) return;
+    setBozza(null);
+  }
+
+  async function salvaModifiche(scarica: boolean) {
+    if (!bozza) return;
+    setSalvando(true);
+    try {
+      const aggiornata = await api<SchedaArchivio>(`/api/schede/${s.id}`, { method: "PATCH", json: { contenuto: bozza } });
+      setDati({ ...dati, ...aggiornata, noteInterne: note });
+      setBozza(null);
+      setSalvataOk(true);
+      setTimeout(() => setSalvataOk(false), 3000);
+      if (scarica) await scaricaFile(`/api/schede/${s.id}/pdf?download=1`);
+    } catch (e) {
+      onErrore((e as Error).message);
+    } finally {
+      setSalvando(false);
+    }
+  }
   const [noteSalvate, setNoteSalvate] = useState(false);
 
   async function salvaNote() {
@@ -215,7 +257,7 @@ function SchedaCard({
   }
 
   async function elimina() {
-    if (!confirm(`Eliminare la scheda «${s.titolo}»?`)) return;
+    if (!confirm(`Eliminare la scheda «${dati.titolo}»?`)) return;
     try {
       await api(`/api/schede/${s.id}`, { method: "DELETE" });
       onEliminata();
@@ -231,17 +273,27 @@ function SchedaCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-lg font-bold text-slate-900">{s.titolo}</h3>
+            <h3 className="text-lg font-bold text-slate-900">{dati.titolo}</h3>
             {recente && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">Più recente</span>}
           </div>
           <div className="text-sm text-slate-500">
-            {new Date(s.createdAt).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })} · {s.durataSettimane} settimane ·{" "}
-            {s.contenuto.giorniAllenamento.length} giorni{s.obiettivo ? ` · ${s.obiettivo}` : ""}
+            {new Date(dati.createdAt).toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" })} · {dati.durataSettimane} settimane ·{" "}
+            {dati.contenuto.giorniAllenamento.length} giorni{dati.obiettivo ? ` · ${dati.obiettivo}` : ""}
           </div>
         </div>
+        {salvataOk && (
+          <span className="flex items-center gap-1 text-sm font-semibold text-emerald-600">
+            <Check className="h-4 w-4" /> Modifiche salvate
+          </span>
+        )}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
+        {!bozza && (
+          <Bottone icona={<Pencil className="h-4 w-4" />} onClick={iniziaModifica}>
+            Modifica
+          </Bottone>
+        )}
         <Bottone variante="secondario" icona={<Eye className="h-4 w-4" />} onClick={() => pdf(false)}>
           Visualizza PDF
         </Bottone>
@@ -249,11 +301,13 @@ function SchedaCard({
           Scarica
         </Bottone>
         <Link href={`/nuova-scheda?cliente=${clienteId}&rinnova=${s.id}`}>
-          <Bottone icona={<Copy className="h-4 w-4" />}>Duplica e Rinnova</Bottone>
+          <Bottone variante="secondario" icona={<Copy className="h-4 w-4" />}>Duplica e Rinnova</Bottone>
         </Link>
-        <Bottone variante="fantasma" icona={aperta ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />} onClick={() => setAperta(!aperta)}>
-          {aperta ? "Nascondi" : "Dettagli"}
-        </Bottone>
+        {!bozza && (
+          <Bottone variante="fantasma" icona={aperta ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />} onClick={() => setAperta(!aperta)}>
+            {aperta ? "Nascondi" : "Dettagli"}
+          </Bottone>
+        )}
         <Bottone variante="fantasma" className="ml-auto text-red-500" icona={<Trash2 className="h-4 w-4" />} onClick={elimina} aria-label="Elimina scheda" />
       </div>
 
@@ -276,10 +330,32 @@ function SchedaCard({
         />
       </label>
 
-      {aperta && (
+      {bozza ? (
         <div className="mt-4">
-          <SchedaEditor scheda={s.contenuto} solaLettura />
+          {/* Barra di salvataggio sempre visibile durante la modifica */}
+          <div className="sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-500/30 bg-brand-50/95 px-3 py-2 backdrop-blur">
+            <span className="mr-auto flex items-center gap-1.5 text-sm font-medium text-brand-700">
+              <Pencil className="h-4 w-4" />
+              {modificata ? "Modifiche non salvate — clicca sui testi per cambiarli" : "Clicca su qualsiasi testo per modificarlo"}
+            </span>
+            <Bottone variante="fantasma" icona={<X className="h-4 w-4" />} onClick={annulla} disabled={salvando}>
+              Annulla
+            </Bottone>
+            <Bottone variante="secondario" icona={<FileDown className="h-4 w-4" />} caricamento={salvando} disabled={!modificata} onClick={() => salvaModifiche(true)}>
+              Salva e scarica PDF
+            </Bottone>
+            <Bottone icona={<Save className="h-4 w-4" />} caricamento={salvando} disabled={!modificata} onClick={() => salvaModifiche(false)}>
+              Salva modifiche
+            </Bottone>
+          </div>
+          <SchedaEditor scheda={bozza} onChange={setBozza} />
         </div>
+      ) : (
+        aperta && (
+          <div className="mt-4 cursor-pointer" onDoubleClick={iniziaModifica} title="Doppio clic per modificare">
+            <SchedaEditor scheda={dati.contenuto} solaLettura />
+          </div>
+        )
       )}
     </Card>
   );

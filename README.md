@@ -1,6 +1,6 @@
 # Gym Schede AI
 
-Gestionale web per palestre che genera **schede di allenamento in PDF** partendo da una semplice chat con Claude (Anthropic), replicando lo stile, la terminologia e l'impaginazione delle schede storiche del titolare.
+Gestionale web per palestre che genera **schede di allenamento in PDF** partendo da una semplice chat con Claude (Anthropic) o con un **LLM locale** (Ollama, LM Studio, llama.cpp…), replicando lo stile, la terminologia e l'impaginazione delle schede storiche del titolare.
 
 ## Avvio rapido
 
@@ -62,6 +62,34 @@ src/app/               pagine: nuova-scheda, clienti, clienti/[id], impostazioni
 Predefinito: `claude-sonnet-5-5` (l'ultimo Sonnet). Si cambia da Impostazioni (suggeriti anche `claude-opus-5-5` per la massima qualità e `claude-haiku-5-5` per il minimo costo) o con `ANTHROPIC_MODEL` in `.env`. È possibile scrivere qualsiasi ID di modello Claude.
 
 Sui modelli che lo supportano l'app attiva il **fallback lato server** (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`): se il modello rifiuta una richiesta per i filtri di sicurezza, l'API la ripete automaticamente su un modello alternativo.
+
+## AI locale (Ollama, LM Studio, llama.cpp…)
+
+Oltre a Claude, l'app può usare un modello che gira sul tuo computer, tramite qualsiasi server con API **compatibile OpenAI** (`/v1/chat/completions`).
+
+1. Avvia il server locale, ad esempio con Ollama:
+   ```bash
+   ollama pull qwen2.5:14b
+   ```
+   ```bash
+   OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+   ```
+   (il contesto predefinito di Ollama è troppo piccolo per metodologia + attrezzi + schede esempio; in LM Studio imposta *Context Length* ≥ 16384)
+2. In **Impostazioni → Collegamento AI** scegli **AI locale**, clicca il preset del tuo programma (Ollama `:11434`, LM Studio `:1234`, llama.cpp `:8080`, vLLM `:8000`), premi **Cerca modelli**, scegli il modello e **Salva**.
+3. Premi **Prova il collegamento**.
+
+In alternativa puoi impostare `LOCAL_LLM_URL`, `LOCAL_LLM_MODEL` e `LOCAL_LLM_API_KEY` in `.env` (i valori salvati nelle Impostazioni hanno la precedenza).
+
+Come vengono gestiti i limiti dei modelli locali (`src/lib/llm-locale.ts`):
+- l'output strutturato viene chiesto con `response_format: json_schema`; se il server non lo supporta si ripiega automaticamente su `json_object` e poi sul solo prompt (la modalità che funziona viene ricordata);
+- la risposta viene ripulita da ragionamenti `<think>…</think>` e blocchi ```` ```json ````, poi validata con lo stesso schema Zod usato per Claude;
+- se il JSON non è valido, il modello riceve gli errori e ha un secondo tentativo;
+- le chiamate sono in streaming con timeout di 15 minuti, per i modelli lenti su CPU;
+- errori chiari in italiano per server spento, modello non installato (con il comando `ollama pull` da eseguire), risposta troncata.
+
+Limiti: la lettura delle schede esempio da **PDF** richiede Claude; con l'AI locale si può caricare una **foto** (serve un modello con visione, es. `qwen2.5vl`, `gemma3`) o incollare il testo. Modelli consigliati: Qwen 2.5/3 da 14B in su, Mistral Small, Llama 3.1 8B+, Gemma 3 12B+; i modelli molto piccoli (≤ 3B) faticano a rispettare lo schema.
+
+L'app chiama il server locale **dal lato server** (Next.js): l'indirizzo `localhost` si riferisce quindi al computer su cui gira l'app. Se l'app e il modello sono su macchine diverse, usa l'IP della macchina con il modello (es. `http://192.168.1.20:11434/v1`, con Ollama avviato con `OLLAMA_HOST=0.0.0.0`).
 
 ## Script
 

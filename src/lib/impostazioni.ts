@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { normalizzaUrl, type ConfigLocale } from "./llm-locale";
 
 export const MODELLO_PREDEFINITO = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
@@ -26,3 +27,20 @@ export function mascheraChiave(k: string): string {
   if (k.length <= 12) return "••••";
   return `${k.slice(0, 10)}••••••••${k.slice(-4)}`;
 }
+
+/** Configurazione effettiva dell'AI locale (Impostazioni, poi variabili d'ambiente). */
+export function configLocale(imp: { localUrl: string; localModello: string; localApiKey: string }): ConfigLocale {
+  return {
+    url: normalizzaUrl(imp.localUrl.trim() || process.env.LOCAL_LLM_URL || "http://localhost:11434/v1"),
+    modello: imp.localModello.trim() || process.env.LOCAL_LLM_MODEL || "",
+    apiKey: imp.localApiKey.trim() || process.env.LOCAL_LLM_API_KEY || "",
+  };
+}
+
+/** Preset dei server locali più diffusi. */
+export const SERVER_LOCALI = [
+  { nome: "Ollama", url: "http://localhost:11434/v1" },
+  { nome: "LM Studio", url: "http://localhost:1234/v1" },
+  { nome: "llama.cpp", url: "http://localhost:8080/v1" },
+  { nome: "vLLM", url: "http://localhost:8000/v1" },
+];

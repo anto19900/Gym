@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 
 export const POST = gestisci(async () => {
   const modello = await testCollegamento();
-  return NextResponse.json({ ok: true, messaggio: `Collegamento riuscito! Modello in uso: ${modello}` });
+  return NextResponse.json({ ok: true, messaggio: `Collegamento riuscito! In uso: ${modello}` });
 });
