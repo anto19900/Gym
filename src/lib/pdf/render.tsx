@@ -1,6 +1,8 @@
 import React from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { SchedaPdf, type LayoutPdf } from "./SchedaPdf";
+import QRCode from "qrcode";
+import { SchedaPdf, type LayoutPdf, type MappaQr } from "./SchedaPdf";
+import { prisma } from "../prisma";
 import type { Scheda } from "../scheda-schema";
 import { getImpostazioni } from "../impostazioni";
 
@@ -16,12 +18,28 @@ export async function layoutDaImpostazioni(): Promise<LayoutPdf> {
     logo: i.logo,
     eserciziPerPagina: i.eserciziPerPagina,
     mostraDatiFisici: i.mostraDatiFisici,
+    colonneCarichi: i.colonneCarichi,
   };
 }
 
+/** QR code dei video della libreria per gli esercizi presenti nella scheda. */
+async function qrDellaScheda(scheda: Scheda): Promise<MappaQr> {
+  const imp = await getImpostazioni();
+  if (!imp.qrVideo) return {};
+  const nomi = [...new Set(scheda.giorniAllenamento.flatMap((g) => g.esercizi.map((e) => e.nome.trim().toLowerCase())))];
+  if (!nomi.length) return {};
+  const conVideo = await prisma.esercizio.findMany({ where: { videoUrl: { not: "" } }, select: { nome: true, videoUrl: true } });
+  const mappa: MappaQr = {};
+  for (const e of conVideo) {
+    const chiave = e.nome.trim().toLowerCase();
+    if (nomi.includes(chiave)) mappa[chiave] = await QRCode.toDataURL(e.videoUrl, { margin: 0, width: 96, errorCorrectionLevel: "M" });
+  }
+  return mappa;
+}
+
 export async function generaPdf(scheda: Scheda, data?: Date): Promise<Buffer> {
-  const layout = await layoutDaImpostazioni();
-  return renderToBuffer(<SchedaPdf scheda={scheda} layout={layout} data={data} />);
+  const [layout, qr] = await Promise.all([layoutDaImpostazioni(), qrDellaScheda(scheda)]);
+  return renderToBuffer(<SchedaPdf scheda={scheda} layout={layout} data={data} qr={qr} />);
 }
 
 export function nomeFilePdf(scheda: Scheda): string {

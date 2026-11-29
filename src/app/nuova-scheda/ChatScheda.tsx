@@ -14,12 +14,14 @@ import {
   Loader2,
   MessageSquare,
   ClipboardList,
+  Share2,
   History,
   Trash2,
   X,
 } from "lucide-react";
 import { Bottone, Avviso } from "@/components/ui";
 import { SchedaEditor } from "@/components/SchedaEditor";
+import { InviaScheda } from "@/components/InviaScheda";
 import { api, scaricaFile } from "@/lib/client-fetch";
 import type { Scheda, DatiRaccolti } from "@/lib/scheda-schema";
 
@@ -82,6 +84,7 @@ export function ChatScheda() {
   const [salvata, setSalvata] = useState<{ id: string; clienteId: string } | null>(null);
   const [colori, setColori] = useState({ primario: "#E11D48", secondario: "#111827" });
   const [vistaMobile, setVistaMobile] = useState<"chat" | "scheda">("chat");
+  const [invioAperto, setInvioAperto] = useState<string | null>(null);
 
   // Salvataggio della conversazione nel database
   const [convId, setConvId] = useState<string | null>(null);
@@ -384,19 +387,39 @@ export function ChatScheda() {
     }
   }
 
+  /** Salva la scheda nello storico del cliente (una sola volta: se già salvata riusa quella). */
+  async function salvaScheda(): Promise<{ id: string; clienteId: string } | null> {
+    if (!bozza) return null;
+    if (salvata) return salvata;
+    const r = await api<{ id: string; clienteId: string }>("/api/schede", {
+      method: "POST",
+      json: { scheda: bozza, clienteId: clienteId || null },
+    });
+    setSalvata(r);
+    setClienteId(r.clienteId);
+    api<ClienteBreve[]>("/api/clienti").then(setClienti).catch(() => {});
+    return r;
+  }
+
   async function salvaEScarica() {
-    if (!bozza) return;
     setSalvando(true);
     setErrore(null);
     try {
-      const r = await api<{ id: string; clienteId: string }>("/api/schede", {
-        method: "POST",
-        json: { scheda: bozza, clienteId: clienteId || null },
-      });
-      setSalvata(r);
-      setClienteId(r.clienteId);
-      await scaricaFile(`/api/schede/${r.id}/pdf?download=1`);
-      api<ClienteBreve[]>("/api/clienti").then(setClienti).catch(() => {});
+      const r = await salvaScheda();
+      if (r) await scaricaFile(`/api/schede/${r.id}/pdf?download=1`);
+    } catch (e) {
+      setErrore((e as Error).message);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function apriInvio() {
+    setSalvando(true);
+    setErrore(null);
+    try {
+      const r = await salvaScheda();
+      if (r) setInvioAperto(r.id);
     } catch (e) {
       setErrore((e as Error).message);
     } finally {
@@ -586,14 +609,17 @@ export function ChatScheda() {
               <Bottone variante="secondario" icona={<Eye className="h-4 w-4" />} onClick={anteprimaPdf}>
                 Anteprima PDF
               </Bottone>
+              <Bottone variante="secondario" grande icona={<Share2 className="h-5 w-5" />} caricamento={salvando} onClick={apriInvio}>
+                Invia al cliente
+              </Bottone>
               <Bottone grande icona={<FileDown className="h-5 w-5" />} caricamento={salvando} onClick={salvaEScarica}>
-                Salva e Scarica PDF
+                {salvata ? "Scarica PDF" : "Salva e Scarica PDF"}
               </Bottone>
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6">
               {salvata && (
                 <Avviso tipo="successo">
-                  Scheda salvata nello storico del cliente e PDF scaricato.{" "}
+                  Scheda salvata nello storico del cliente.{" "}
                   <Link className="font-semibold underline" href={`/clienti/${salvata.clienteId}`}>
                     Vai alla scheda cliente
                   </Link>{" "}
@@ -616,6 +642,7 @@ export function ChatScheda() {
           </section>
         )}
       </div>
+      {invioAperto && <InviaScheda schedaId={invioAperto} onChiudi={() => setInvioAperto(null)} />}
     </div>
   );
 }

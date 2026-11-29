@@ -67,6 +67,22 @@ Predefinito: `claude-sonnet-5-5` (l'ultimo Sonnet). Si cambia da Impostazioni (s
 
 Sui modelli che lo supportano l'app attiva il **fallback lato server** (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`): se il modello rifiuta una richiesta per i filtri di sicurezza, l'API la ripete automaticamente su un modello alternativo.
 
+## Funzioni principali
+
+- **Invio al cliente**: dalla chat o dall'archivio, pulsante *Invia*:
+  - **WhatsApp**: apre la chat del cliente con il messaggio già scritto e salva il PDF (in *Documenti\\Schede Palestra*, mostrato nella cartella) pronto da allegare. WhatsApp non permette di allegare file tramite link.
+  - **Email**: invia il PDF allegato tramite la tua casella (*Impostazioni → Invio schede*; per Gmail serve una «password per le app»).
+- **Libreria esercizi** (*Impostazioni → Libreria esercizi*): nomi ufficiali, gruppo, attrezzo, esecuzione e link video. L'AI usa i nomi esatti (opzione «solo libreria»); l'editor li suggerisce mentre scrivi; nel PDF un **QR code** porta al video.
+- **Colonne per i carichi** nel PDF (*Layout PDF*): caselle «Sett.1…Sett.N» accanto a ogni esercizio per annotare i kg; automatiche in base alla durata della scheda.
+- **Chat salvata**: conversazioni e bozze restano anche cambiando menu o chiudendo il programma (pulsante *Recenti*).
+- **Aggiornamenti automatici** (versione desktop): vedi sotto.
+
+## Affidabilità e prestazioni
+
+`npm run build && npm run test:carico` avvia l'app su un database temporaneo e verifica 300 clienti / 2.400+ schede / 200 conversazioni, traffico concorrente e uno **spegnimento improvviso a metà salvataggi**. Ultimo risultato: 0 errori, 0 schede confermate perse, integrità ok, pagina cliente ~11 ms, elenco clienti ~60 ms, PDF ~0,5 s.
+
+Accorgimenti: salvataggi in transazione, `busy_timeout` SQLite, controllo di integrità a ogni avvio (con proposta di ripristino backup), backup giornaliero + backup «a caldo» coerente (`VACUUM INTO`) dal menu File, copia di sicurezza prima di ogni aggiornamento, schede danneggiate isolate senza bloccare le altre.
+
 ## Programma per Windows (.exe)
 
 L'app è disponibile anche come **programma desktop per Windows** con installer `.exe` "a un clic": dentro ci sono già il motore (Node.js di Electron), il server, il database e tutte le dipendenze, quindi **sul PC del cliente non va installato nient'altro**.
@@ -89,6 +105,14 @@ Da un PC Windows con Node.js lo si può compilare anche in locale con `npm ci` e
 3. Al primo avvio il database si crea da solo con i dati di esempio; poi configura l'AI in *Impostazioni → Collegamento AI*.
 
 Il programma non è firmato digitalmente, quindi la prima volta Windows SmartScreen può mostrare «Windows ha protetto il PC»: clicca **Ulteriori informazioni → Esegui comunque**.
+
+### Aggiornamenti automatici
+
+Il programma installato controlla le **Release** di GitHub all'avvio e ogni 4 ore: se trova una versione più recente la scarica in background e chiede «Riavvia e aggiorna» (oppure la installa alla chiusura). Prima di aggiornare salva una copia dei dati. C'è anche *Aiuto → Controlla aggiornamenti…*.
+
+Per pubblicare un aggiornamento: crea una release con un tag **più alto** del precedente (es. `v1` → `v1.1` → `v1.2`): la versione del programma viene presa dal tag e alla release vengono allegati installer, `latest.yml` e `.blockmap` (servono all'aggiornamento).
+
+⚠️ Il programma deve poter leggere le Release senza password: con un repository **privato** gli aggiornamenti automatici non funzionano (serve un repository pubblico, anche solo per le release).
 
 ### Dove sono i dati (e perché non si perdono)
 

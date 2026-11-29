@@ -8,6 +8,7 @@ import { chiamataStrutturataLocale, chiamataTestoLocale } from "./llm-locale";
 import {
   SchedaSchema,
   TurnoChatSchema,
+  leggiSchedaSicura,
   campiMancanti,
   type DatiRaccolti,
   type Scheda,
@@ -31,11 +32,23 @@ type Effort = "low" | "medium" | "high";
 
 /** Parte stabile del system prompt (metodologia, attrezzi, esempi): viene messa in cache. */
 async function systemStabile(): Promise<string> {
-  const [imp, attrezzi, esempi] = await Promise.all([
+  const [imp, attrezzi, esempi, libreria] = await Promise.all([
     getImpostazioni(),
     prisma.attrezzo.findMany({ where: { attivo: true }, orderBy: [{ categoria: "asc" }, { nome: "asc" }] }),
     prisma.schedaEsempio.findMany({ where: { attivo: true }, orderBy: { createdAt: "asc" } }),
+    prisma.esercizio.findMany({ where: { attivo: true }, orderBy: [{ gruppo: "asc" }, { nome: "asc" }], select: { nome: true, gruppo: true } }),
   ]);
+
+  const perGruppo = new Map<string, string[]>();
+  for (const e of libreria) perGruppo.set(e.gruppo, [...(perGruppo.get(e.gruppo) ?? []), e.nome]);
+  const testoLibreria = libreria.length
+    ? [...perGruppo.entries()].map(([g, nomi]) => `- ${g}: ${nomi.join("; ")}`).join("\n")
+    : "";
+  const regolaLibreria = !libreria.length
+    ? ""
+    : imp.soloLibreria
+      ? "Regola inderogabile: usa SOLO esercizi della libreria qui sopra, scrivendo il nome ESATTAMENTE come è scritto (stesse maiuscole e parole)."
+      : "Quando un esercizio è presente nella libreria, scrivi il nome ESATTAMENTE come in libreria. Puoi usare esercizi non in libreria solo se servono davvero (es. per una problematica) e se l'attrezzatura c'è.";
 
   const perCategoria = new Map<string, string[]>();
   for (const a of attrezzi) {
@@ -72,7 +85,7 @@ ${inventario}
 </attrezzatura_disponibile>
 Regola inderogabile: prescrivi SOLO esercizi eseguibili con l'attrezzatura elencata sopra (o a corpo libero). Se un esercizio richiede un attrezzo non in elenco, sostituiscilo con un'alternativa equivalente disponibile.
 
-<schede_storiche_del_titolare>
+${testoLibreria ? `<libreria_esercizi>\n${testoLibreria}\n</libreria_esercizi>\n${regolaLibreria}\n\n` : ""}<schede_storiche_del_titolare>
 ${esempiTesto}
 </schede_storiche_del_titolare>
 Le schede storiche mostrano lo stile del titolare: replica fedelmente la struttura delle giornate, la nomenclatura degli esercizi (stessi nomi, stesse abbreviazioni), il modo di scrivere serie/ripetizioni/recuperi e il tono delle note. Non copiarle alla lettera: adattale al cliente.`;
@@ -96,9 +109,10 @@ Problematiche/infortuni: ${c.problematiche || "nessuna segnalata"}
 Note: ${c.note || "-"}
 </cliente_in_archivio>`);
       const ultima = c.schede[0];
-      if (ultima && ultima.id !== ctx.schedaBaseId) {
+      const ultimaScheda = ultima ? leggiSchedaSicura(ultima.contenuto) : null;
+      if (ultima && ultimaScheda && ultima.id !== ctx.schedaBaseId) {
         parti.push(
-          `<ultima_scheda_svolta data="${ultima.createdAt.toISOString().slice(0, 10)}">\n${schedaInTesto(JSON.parse(ultima.contenuto))}${ultima.noteInterne ? `\nNote interne del titolare: ${ultima.noteInterne}` : ""}\n</ultima_scheda_svolta>\nSe crei una nuova scheda per questo cliente, costruisci una progressione coerente rispetto all'ultima scheda (varia stimoli, aumenta gradualmente volume o intensità).`,
+          `<ultima_scheda_svolta data="${ultima.createdAt.toISOString().slice(0, 10)}">\n${schedaInTesto(ultimaScheda)}${ultima.noteInterne ? `\nNote interne del titolare: ${ultima.noteInterne}` : ""}\n</ultima_scheda_svolta>\nSe crei una nuova scheda per questo cliente, costruisci una progressione coerente rispetto all'ultima scheda (varia stimoli, aumenta gradualmente volume o intensità).`,
         );
       }
     }
@@ -106,9 +120,10 @@ Note: ${c.note || "-"}
 
   if (ctx.schedaBaseId) {
     const base = await prisma.scheda.findUnique({ where: { id: ctx.schedaBaseId } });
-    if (base) {
+    const baseScheda = base ? leggiSchedaSicura(base.contenuto) : null;
+    if (base && baseScheda) {
       parti.push(
-        `<scheda_da_rinnovare data="${base.createdAt.toISOString().slice(0, 10)}">\n${schedaInTesto(JSON.parse(base.contenuto))}${base.noteInterne ? `\nNote interne del titolare su questa scheda: ${base.noteInterne}` : ""}\n</scheda_da_rinnovare>\nIl titolare vuole creare il MESOCICLO SUCCESSIVO di questa scheda: mantieni lo stesso split e la stessa logica, ma progredisci (varianti degli esercizi, schemi di ripetizioni diversi, tecniche di intensità se coerenti con la metodologia).`,
+        `<scheda_da_rinnovare data="${base.createdAt.toISOString().slice(0, 10)}">\n${schedaInTesto(baseScheda)}${base.noteInterne ? `\nNote interne del titolare su questa scheda: ${base.noteInterne}` : ""}\n</scheda_da_rinnovare>\nIl titolare vuole creare il MESOCICLO SUCCESSIVO di questa scheda: mantieni lo stesso split e la stessa logica, ma progredisci (varianti degli esercizi, schemi di ripetizioni diversi, tecniche di intensità se coerenti con la metodologia).`,
       );
     }
   }

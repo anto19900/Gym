@@ -96,3 +96,28 @@ export function schedaVuota(): Scheda {
     giorniAllenamento: [],
   };
 }
+
+/**
+ * Legge il JSON di una scheda salvata in modo robusto: se il contenuto è danneggiato
+ * lancia un errore chiaro invece di far fallire tutta la pagina.
+ */
+export function leggiScheda(contenuto: string): Scheda {
+  let grezzo: unknown;
+  try {
+    grezzo = JSON.parse(contenuto);
+  } catch {
+    throw Object.assign(new Error("Questa scheda è danneggiata e non può essere letta."), { schedaDanneggiata: true });
+  }
+  const r = SchedaSchema.safeParse(grezzo);
+  if (!r.success) throw Object.assign(new Error("Questa scheda è danneggiata e non può essere letta."), { schedaDanneggiata: true });
+  return r.data;
+}
+
+/** Come leggiScheda, ma non lancia mai: per gli elenchi, dove una scheda rovinata non deve bloccare le altre. */
+export function leggiSchedaSicura(contenuto: string): Scheda | null {
+  try {
+    return leggiScheda(contenuto);
+  } catch {
+    return null;
+  }
+}

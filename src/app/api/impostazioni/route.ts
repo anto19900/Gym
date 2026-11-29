@@ -7,7 +7,7 @@ import { getImpostazioni, mascheraChiave, chiaveApiEffettiva, configLocale, MODE
 export const dynamic = "force-dynamic";
 
 export const GET = gestisci(async () => {
-  const { apiKey, localApiKey, ...resto } = await getImpostazioni();
+  const { apiKey, localApiKey, smtpPassword, ...resto } = await getImpostazioni();
   const effettiva = chiaveApiEffettiva(apiKey);
   const locale = configLocale({ localUrl: resto.localUrl, localModello: resto.localModello, localApiKey });
   return NextResponse.json({
@@ -16,6 +16,7 @@ export const GET = gestisci(async () => {
     localModelloEffettivo: locale.modello,
     localApiKeyMascherata: mascheraChiave(localApiKey),
     serverLocali: SERVER_LOCALI,
+    smtpPasswordImpostata: smtpPassword !== "",
     apiKeyMascherata: mascheraChiave(effettiva),
     apiKeyOrigine: apiKey ? "impostazioni" : effettiva ? "env" : "assente",
     modelliSuggeriti: MODELLI_SUGGERITI,
@@ -42,6 +43,17 @@ const Aggiornamento = z
     logo: z.string().refine((v) => v === "" || /^data:image\/(png|jpe?g);base64,/.test(v), "Il logo deve essere PNG o JPG"),
     eserciziPerPagina: z.coerce.number().int().min(3).max(30),
     mostraDatiFisici: z.boolean(),
+    colonneCarichi: z.coerce.number().int().min(-1).max(8),
+    qrVideo: z.boolean(),
+    soloLibreria: z.boolean(),
+    testoMessaggio: z.string().max(1000),
+    oggettoEmail: z.string().max(200),
+    smtpHost: z.string().trim(),
+    smtpPorta: z.coerce.number().int().min(1).max(65535),
+    smtpSicuro: z.boolean(),
+    smtpUtente: z.string().trim(),
+    smtpPassword: z.string(),
+    smtpMittente: z.string().trim(),
   })
   .partial();
 

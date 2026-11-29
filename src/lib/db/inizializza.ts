@@ -21,7 +21,30 @@ async function tabellaEsiste(prisma: PrismaClient, nome: string): Promise<boolea
  * Crea/aggiorna lo schema del database applicando le migrazioni mancanti,
  * poi inserisce i dati iniziali se il database è vuoto.
  */
+/** Esito dell'ultimo controllo di integrità (letto da /api/sistema/stato). */
+// Su globalThis: l'avvio (instrumentation) e le pagine API sono compilati separatamente
+const g = globalThis as unknown as { __statoDb?: { integrita: string; controllatoIl: string | null } };
+export const statoDatabase = (g.__statoDb ??= { integrita: "non controllato", controllatoIl: null });
+
+/** Impostazioni SQLite per robustezza: attesa invece di errore se il file è occupato, chiavi esterne attive. */
+async function configuraSqlite(prisma: PrismaClient) {
+  await prisma.$queryRawUnsafe("PRAGMA busy_timeout = 8000");
+  await prisma.$queryRawUnsafe("PRAGMA foreign_keys = ON");
+}
+
+/** Controllo rapido di integrità del file del database (pochi millisecondi anche con migliaia di schede). */
+export async function controllaIntegrita(prisma: PrismaClient): Promise<string> {
+  const r = await prisma.$queryRawUnsafe<{ quick_check: string }[]>("PRAGMA quick_check");
+  const esito = r.map((x) => Object.values(x)[0]).join("; ") || "ok";
+  statoDatabase.integrita = esito;
+  statoDatabase.controllatoIl = new Date().toISOString();
+  if (esito !== "ok") console.error(`[db] ATTENZIONE: controllo integrità fallito: ${esito}`);
+  return esito;
+}
+
 export async function inizializzaDatabase(prisma: PrismaClient) {
+  await configuraSqlite(prisma);
+  await controllaIntegrita(prisma);
   await prisma.$executeRawUnsafe(
     `CREATE TABLE IF NOT EXISTS "_gym_migrazioni" ("nome" TEXT NOT NULL PRIMARY KEY, "applicata" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   );
@@ -45,4 +68,6 @@ export async function inizializzaDatabase(prisma: PrismaClient) {
   }
 
   await popolaDatiIniziali(prisma);
+  // Aggiorna le statistiche usate da SQLite per scegliere gli indici (veloce)
+  await prisma.$queryRawUnsafe("PRAGMA optimize").catch(() => {});
 }

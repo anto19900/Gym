@@ -10,8 +10,16 @@ directories:
   buildResources: ../build
 files:
   - main.cjs
+  - preload.cjs
   - icon.png
   - package.json
+# Aggiornamenti automatici: il programma controlla le Release di questo repository GitHub
+# (il file latest.yml generato insieme all'installer va allegato alla release).
+publish:
+  provider: github
+  owner: anto19900
+  repo: Gym
+  releaseType: release
 extraResources:
   # Si parte da ".next" (non da ".next/standalone") perché electron-builder scarta sempre
   # la cartella node_modules che si trova alla radice di una risorsa.

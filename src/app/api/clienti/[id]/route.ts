@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { gestisci, nonTrovato } from "@/lib/api";
 import { ClienteInput } from "@/lib/validazione";
+import { leggiSchedaSicura, schedaVuota } from "@/lib/scheda-schema";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -15,7 +16,11 @@ export const GET = gestisci(async (_req: Request, { params }: Ctx) => {
   if (!cliente) return nonTrovato("Cliente");
   return NextResponse.json({
     ...cliente,
-    schede: cliente.schede.map((s) => ({ ...s, contenuto: JSON.parse(s.contenuto) })),
+    // Una scheda danneggiata viene segnalata ma non blocca la pagina
+    schede: cliente.schede.map((s) => {
+      const contenuto = leggiSchedaSicura(s.contenuto);
+      return { ...s, contenuto: contenuto ?? schedaVuota(), danneggiata: !contenuto };
+    }),
   });
 });
 

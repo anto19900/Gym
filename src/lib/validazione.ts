@@ -14,3 +14,16 @@ export const ClienteInput = z.object({
   telefono: z.string().optional(),
   email: z.string().optional(),
 });
+
+export const EsercizioInput = z.object({
+  nome: z.string().trim().min(2, "Scrivi il nome dell'esercizio"),
+  gruppo: z.string().trim().default("Altro"),
+  attrezzo: z.string().trim().default(""),
+  esecuzione: z.string().trim().default(""),
+  videoUrl: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^https?:\/\/\S+$/.test(v), "Il link del video deve iniziare con http:// o https://")
+    .default(""),
+  attivo: z.boolean().default(true),
+});
