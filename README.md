@@ -76,7 +76,8 @@ L'app è disponibile anche come **programma desktop per Windows** con installer 
 Il file `GymSchede-Setup-<versione>.exe` viene compilato automaticamente su Windows da GitHub Actions (`.github/workflows/installer-windows.yml`):
 
 - **ad ogni push**: su GitHub vai in *Actions → Installer Windows*, apri l'ultima esecuzione e scarica `GymSchede-Setup-Windows` dalla sezione *Artifacts* (è uno zip che contiene l'`.exe`);
-- **per una versione ufficiale**: aggiorna `version` in `package.json`, crea e pubblica un tag (`git tag v1.0.1` e poi `git push origin v1.0.1`): l'installer compare tra le *Releases*, con un link stabile da scaricare;
+- **per una versione ufficiale**: su GitHub *Releases → Draft a new release*, scegli un nuovo tag (es. `v1.1`) e premi *Publish*: dopo circa 5 minuti l'installer `GymSchede-Setup-….exe` compare allegato alla release (attenzione: lo zip "Source code" che GitHub aggiunge sempre è il codice sorgente, non il programma);
+- **per allegare l'installer a una release già esistente**: *Actions → Installer Windows → Run workflow* e scrivi il nome del tag (es. `V3`);
 - **a mano**: *Actions → Installer Windows → Run workflow*.
 
 Da un PC Windows con Node.js lo si può compilare anche in locale con `npm ci` e poi `npm run desktop:exe` (il risultato è in `dist-desktop/`).

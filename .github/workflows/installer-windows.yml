@@ -1,21 +1,29 @@
 # Compila l'installer Windows (GymSchede-Setup-x.y.z.exe) su una macchina Windows di GitHub.
 # - Ad ogni push: l'installer si scarica dalla pagina dell'esecuzione (sezione "Artifacts").
-# - Creando un tag vX.Y.Z (es. v1.0.1): l'installer viene pubblicato anche tra le Release.
-# - Si può avviare anche a mano: Actions → "Installer Windows" → Run workflow.
+# - Pubblicando una Release dal sito (o creando un tag v…/V…): l'installer viene allegato alla release.
+# - A mano: Actions → "Installer Windows" → Run workflow; indicando il nome di un tag
+#   (es. V3) l'installer viene allegato alla release già esistente con quel tag.
 name: Installer Windows
 
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
+    tags: ["v*", "V*"]
     paths-ignore: ["**.md"]
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag della release a cui allegare l'installer (es. V3). Lascia vuoto per compilare e basta."
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 concurrency:
-  group: installer-${{ github.ref }}
+  group: installer-${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -25,8 +33,12 @@ jobs:
     env:
       DATABASE_URL: "file:./build.db"
       NEXT_TELEMETRY_DISABLED: "1"
+      # Tag della release da aggiornare (vuoto = nessuna release)
+      TAG_RELEASE: ${{ github.event.release.tag_name || inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v7
         with:
@@ -50,8 +62,9 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Pubblica release (solo per i tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Allega l'installer alla release
+        if: env.TAG_RELEASE != ''
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ env.TAG_RELEASE }}
           files: dist-desktop/*.exe
