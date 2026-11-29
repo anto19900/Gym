@@ -8,8 +8,13 @@ export function gestisci<A extends unknown[]>(handler: (...args: A) => Promise<R
     try {
       return await handler(...args);
     } catch (err) {
+      if (err instanceof Error && "schedaDanneggiata" in err) {
+        return NextResponse.json({ errore: err.message }, { status: 422 });
+      }
       if (err instanceof ZodError) {
-        return NextResponse.json({ errore: "Dati non validi: controlla i campi inseriti." , dettagli: err.issues }, { status: 400 });
+        // I messaggi scritti da noi (in italiano) sono mostrati così come sono; quelli generici di Zod no
+        const specifico = err.issues.map((i) => i.message).find((m) => !/^(Invalid|Too (big|small)|Expected|Required|Unrecognized)/i.test(m));
+        return NextResponse.json({ errore: specifico ?? "Dati non validi: controlla i campi inseriti.", dettagli: err.issues }, { status: 400 });
       }
       const { messaggio, status } = traduciErrore(err);
       return NextResponse.json({ errore: messaggio }, { status });

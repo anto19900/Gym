@@ -12,7 +12,30 @@ export type LayoutPdf = {
   logo: string;
   eserciziPerPagina: number;
   mostraDatiFisici: boolean;
+  /** Colonne vuote per i carichi: -1 = automatico (durata scheda, max 6), 0 = nessuna */
+  colonneCarichi: number;
 };
+
+/** QR code (data URL PNG) per nome esercizio in minuscolo */
+export type MappaQr = Record<string, string>;
+
+export function numeroColonneCarichi(layout: Pick<LayoutPdf, "colonneCarichi">, durataSettimane: number): number {
+  if (layout.colonneCarichi === 0) return 0;
+  if (layout.colonneCarichi < 0) return Math.min(6, Math.max(1, durataSettimane || 4));
+  return Math.min(8, layout.colonneCarichi);
+}
+
+/** Larghezze (%) delle colonne: con le colonne carichi le note vanno sotto il nome. */
+function larghezze(nCarichi: number, conQr: boolean) {
+  const carico = nCarichi > 6 ? 6 : 7;
+  const qr = conQr ? 6 : 0;
+  const fissi = { num: 4, serie: 7, rip: 10, rec: 8 };
+  const sommaFissi = fissi.num + fissi.serie + fissi.rip + fissi.rec + qr;
+  if (nCarichi > 0) {
+    return { ...fissi, qr, carico, note: 0, nome: 100 - sommaFissi - nCarichi * carico };
+  }
+  return { ...fissi, qr, carico: 0, note: 30, nome: 100 - sommaFissi - 30 };
+}
 
 type Blocco = { giorno: Giorno; da: number; a: number; continua: boolean };
 
@@ -66,12 +89,7 @@ function stili(l: LayoutPdf) {
     riga: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#d1d5db", paddingVertical: 4, paddingHorizontal: 4, alignItems: "center" },
     rigaIntestazione: { flexDirection: "row", backgroundColor: l.colorePrimario, paddingVertical: 3, paddingHorizontal: 4 },
     th: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: "#ffffff", textTransform: "uppercase" },
-    cNum: { width: "5%" },
-    cNome: { width: "33%", paddingRight: 4 },
-    cSerie: { width: "8%", textAlign: "center" },
-    cRip: { width: "12%", textAlign: "center" },
-    cRec: { width: "9%", textAlign: "center" },
-    cNote: { width: "33%", paddingLeft: 4 },
+    casellaCarico: { height: 16, borderWidth: 0.75, borderColor: "#cbd5e1", borderRadius: 2, backgroundColor: "#ffffff" },
     nomeEs: { fontFamily: "Helvetica-Bold", fontSize: 9.5 },
     note: { fontSize: 8, color: "#4b5563" },
     boxNote: { borderLeftWidth: 3, borderLeftColor: l.colorePrimario, paddingLeft: 8, paddingVertical: 4, marginBottom: 8 },
@@ -81,8 +99,14 @@ function stili(l: LayoutPdf) {
   });
 }
 
-export function SchedaPdf({ scheda, layout, data }: { scheda: Scheda; layout: LayoutPdf; data?: Date }) {
+export function SchedaPdf({ scheda, layout, data, qr = {} }: { scheda: Scheda; layout: LayoutPdf; data?: Date; qr?: MappaQr }) {
   const s = stili(layout);
+  const nCarichi = numeroColonneCarichi(layout, scheda.durataSettimane);
+  const qrDi = (nome: string) => qr[nome.trim().toLowerCase()];
+  const conQr = scheda.giorniAllenamento.some((g) => g.esercizi.some((e) => qrDi(e.nome)));
+  const w = larghezze(nCarichi, conQr);
+  const pct = (n: number) => `${n}%` as const;
+  const settimane = Array.from({ length: nCarichi }, (_, i) => i + 1);
   const pagine = impagina(scheda.giorniAllenamento, layout.eserciziPerPagina);
   const dc = scheda.datiCliente;
   const dataStr = (data ?? new Date()).toLocaleDateString("it-IT");
@@ -142,23 +166,43 @@ export function SchedaPdf({ scheda, layout, data }: { scheda: Scheda; layout: La
                 <Text style={s.giornoFocus}>{b.giorno.focusMuscolare}</Text>
               </View>
               <View style={s.rigaIntestazione}>
-                <Text style={[s.th, s.cNum]}>#</Text>
-                <Text style={[s.th, s.cNome]}>Esercizio</Text>
-                <Text style={[s.th, s.cSerie]}>Serie</Text>
-                <Text style={[s.th, s.cRip]}>Ripetiz.</Text>
-                <Text style={[s.th, s.cRec]}>Recup.</Text>
-                <Text style={[s.th, s.cNote]}>Note tecniche</Text>
+                <Text style={[s.th, { width: pct(w.num) }]}>#</Text>
+                <Text style={[s.th, { width: pct(w.nome), paddingRight: 4 }]}>Esercizio</Text>
+                <Text style={[s.th, { width: pct(w.serie), textAlign: "center" }]}>Serie</Text>
+                <Text style={[s.th, { width: pct(w.rip), textAlign: "center" }]}>Ripetiz.</Text>
+                <Text style={[s.th, { width: pct(w.rec), textAlign: "center" }]}>Recup.</Text>
+                {w.note > 0 && <Text style={[s.th, { width: pct(w.note), paddingLeft: 4 }]}>Note tecniche</Text>}
+                {settimane.map((n) => (
+                  <Text key={n} style={[s.th, { width: pct(w.carico), textAlign: "center" }]}>
+                    Sett.{n}
+                  </Text>
+                ))}
+                {conQr && <Text style={[s.th, { width: pct(w.qr), textAlign: "center" }]}>Video</Text>}
               </View>
-              {b.giorno.esercizi.slice(b.da, b.a).map((e, j) => (
-                <View key={j} style={[s.riga, { backgroundColor: (b.da + j) % 2 ? "#f9fafb" : "#ffffff" }]}>
-                  <Text style={[s.cNum, { color: "#9ca3af" }]}>{b.da + j + 1}</Text>
-                  <Text style={[s.cNome, s.nomeEs]}>{e.nome}</Text>
-                  <Text style={s.cSerie}>{e.serie}</Text>
-                  <Text style={s.cRip}>{e.ripetizioni}</Text>
-                  <Text style={s.cRec}>{e.recupero}</Text>
-                  <Text style={[s.cNote, s.note]}>{e.noteTecniche}</Text>
-                </View>
-              ))}
+              {b.giorno.esercizi.slice(b.da, b.a).map((e, j) => {
+                const codice = qrDi(e.nome);
+                return (
+                  <View key={j} style={[s.riga, { backgroundColor: (b.da + j) % 2 ? "#f9fafb" : "#ffffff" }]}>
+                    <Text style={{ width: pct(w.num), color: "#9ca3af" }}>{b.da + j + 1}</Text>
+                    <View style={{ width: pct(w.nome), paddingRight: 4 }}>
+                      <Text style={s.nomeEs}>{e.nome}</Text>
+                      {w.note === 0 && e.noteTecniche ? <Text style={[s.note, { marginTop: 1 }]}>{e.noteTecniche}</Text> : null}
+                    </View>
+                    <Text style={{ width: pct(w.serie), textAlign: "center" }}>{e.serie}</Text>
+                    <Text style={{ width: pct(w.rip), textAlign: "center" }}>{e.ripetizioni}</Text>
+                    <Text style={{ width: pct(w.rec), textAlign: "center" }}>{e.recupero}</Text>
+                    {w.note > 0 && <Text style={[s.note, { width: pct(w.note), paddingLeft: 4 }]}>{e.noteTecniche}</Text>}
+                    {settimane.map((n) => (
+                      <View key={n} style={{ width: pct(w.carico), paddingHorizontal: 2 }}>
+                        <View style={s.casellaCarico} />
+                      </View>
+                    ))}
+                    {conQr && (
+                      <View style={{ width: pct(w.qr), alignItems: "center" }}>{codice ? <Image src={codice} style={{ width: 24, height: 24 }} /> : null}</View>
+                    )}
+                  </View>
+                );
+              })}
             </View>
           ))}
 
@@ -169,6 +213,11 @@ export function SchedaPdf({ scheda, layout, data }: { scheda: Scheda; layout: La
                   <Text style={s.boxTitolo}>Note generali</Text>
                   <Text>{scheda.noteGenerali}</Text>
                 </View>
+              ) : null}
+              {nCarichi > 0 ? (
+                <Text style={[s.note, { marginBottom: 6 }]}>
+                  Nelle colonne «Sett.» annota il carico usato (kg) ogni settimana: così vedi i tuoi progressi.
+                </Text>
               ) : null}
               {layout.noteRiscaldamento ? (
                 <View style={s.boxNote}>

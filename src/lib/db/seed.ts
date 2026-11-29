@@ -3,6 +3,7 @@
  * Usati da `npm run setup` e al primo avvio della versione desktop.
  */
 import type { PrismaClient } from "@prisma/client";
+import { ESERCIZI_BASE } from "./esercizi-base";
 
 const ATTREZZI: [string, string][] = [
   // Pesi liberi
@@ -127,6 +128,13 @@ export async function popolaDatiIniziali(prisma: PrismaClient) {
 
   if ((await prisma.attrezzo.count()) === 0) {
     await prisma.attrezzo.createMany({ data: ATTREZZI.map(([nome, categoria]) => ({ nome, categoria })) });
+  }
+
+  // Libreria esercizi (anche per chi aggiorna da una versione precedente)
+  if ((await prisma.esercizio.count()) === 0) {
+    await prisma.esercizio.createMany({
+      data: ESERCIZI_BASE.map(([nome, gruppo, attrezzo, esecuzione]) => ({ nome, gruppo, attrezzo, esecuzione })),
+    });
   }
 
   if ((await prisma.schedaEsempio.count()) === 0) {

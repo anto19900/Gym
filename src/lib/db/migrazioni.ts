@@ -93,4 +93,60 @@ CREATE INDEX "Cliente_cognome_nome_idx" ON "Cliente"("cognome", "nome");
 CREATE INDEX "Scheda_clienteId_createdAt_idx" ON "Scheda"("clienteId", "createdAt");
 `,
   },
+  {
+    nome: "0002_conversazioni",
+    sql: `
+CREATE TABLE "Conversazione" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "titolo" TEXT NOT NULL DEFAULT '',
+    "clienteId" TEXT,
+    "schedaBaseId" TEXT,
+    "messaggi" TEXT NOT NULL DEFAULT '[]',
+    "datiRaccolti" TEXT NOT NULL DEFAULT '{}',
+    "mancanti" TEXT NOT NULL DEFAULT '[]',
+    "bozza" TEXT,
+    "schedaSalvataId" TEXT,
+    "inCorso" BOOLEAN NOT NULL DEFAULT false,
+    "errore" TEXT,
+    "chiusa" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+);
+
+CREATE INDEX "Conversazione_updatedAt_idx" ON "Conversazione"("updatedAt");
+`,
+  },
+  {
+    // Libreria esercizi + impostazioni per invio schede, colonne carichi e QR video.
+    // ADD COLUMN invece di ricreare la tabella: i dati esistenti non vengono toccati.
+    nome: "0003_libreria_invio_carichi",
+    sql: `
+CREATE TABLE "Esercizio" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "nome" TEXT NOT NULL,
+    "gruppo" TEXT NOT NULL DEFAULT 'Altro',
+    "attrezzo" TEXT NOT NULL DEFAULT '',
+    "esecuzione" TEXT NOT NULL DEFAULT '',
+    "videoUrl" TEXT NOT NULL DEFAULT '',
+    "attivo" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX "Esercizio_nome_key" ON "Esercizio"("nome");
+
+CREATE INDEX "Esercizio_gruppo_idx" ON "Esercizio"("gruppo");
+
+ALTER TABLE "Impostazioni" ADD COLUMN "colonneCarichi" INTEGER NOT NULL DEFAULT -1;
+ALTER TABLE "Impostazioni" ADD COLUMN "qrVideo" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "Impostazioni" ADD COLUMN "soloLibreria" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Impostazioni" ADD COLUMN "testoMessaggio" TEXT NOT NULL DEFAULT 'Ciao {nome}! 💪 Ecco la tua nuova scheda di allenamento «{titolo}». Per qualsiasi dubbio chiedi pure in sala. Buon allenamento!';
+ALTER TABLE "Impostazioni" ADD COLUMN "oggettoEmail" TEXT NOT NULL DEFAULT 'La tua scheda di allenamento – {palestra}';
+ALTER TABLE "Impostazioni" ADD COLUMN "smtpHost" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Impostazioni" ADD COLUMN "smtpPorta" INTEGER NOT NULL DEFAULT 587;
+ALTER TABLE "Impostazioni" ADD COLUMN "smtpSicuro" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Impostazioni" ADD COLUMN "smtpUtente" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Impostazioni" ADD COLUMN "smtpPassword" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Impostazioni" ADD COLUMN "smtpMittente" TEXT NOT NULL DEFAULT '';
+`,
+  },
 ];

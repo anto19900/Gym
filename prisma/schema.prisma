@@ -88,4 +88,51 @@ model Impostazioni {
   logo                String  @default("") // data URL (png/jpg)
   eserciziPerPagina   Int     @default(10)
   mostraDatiFisici    Boolean @default(true)
+  // Colonne vuote per annotare i carichi: -1 = automatico (durata scheda, max 6), 0 = nessuna
+  colonneCarichi      Int     @default(-1)
+  qrVideo             Boolean @default(true) // QR code del video accanto agli esercizi della libreria
+  soloLibreria        Boolean @default(false) // l'AI usa solo esercizi presenti nella libreria
+  // Invio schede
+  testoMessaggio      String  @default("Ciao {nome}! 💪 Ecco la tua nuova scheda di allenamento «{titolo}». Per qualsiasi dubbio chiedi pure in sala. Buon allenamento!")
+  oggettoEmail        String  @default("La tua scheda di allenamento – {palestra}")
+  smtpHost            String  @default("")
+  smtpPorta           Int     @default(587)
+  smtpSicuro          Boolean @default(false)
+  smtpUtente          String  @default("")
+  smtpPassword        String  @default("")
+  smtpMittente        String  @default("")
+}
+
+// Libreria esercizi: nomi ufficiali della palestra, gruppo muscolare, esecuzione e video
+model Esercizio {
+  id         String   @id @default(cuid())
+  nome       String   @unique
+  gruppo     String   @default("Altro")
+  attrezzo   String   @default("")
+  esecuzione String   @default("")
+  videoUrl   String   @default("")
+  attivo     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  @@index([gruppo])
+}
+
+// Conversazioni della chat "Nuova Scheda": salvate per non perderle cambiando menu o chiudendo il programma
+model Conversazione {
+  id              String   @id @default(cuid())
+  titolo          String   @default("")
+  clienteId       String?
+  schedaBaseId    String?
+  messaggi        String   @default("[]") // JSON: [{ role, content }]
+  datiRaccolti    String   @default("{}") // JSON
+  mancanti        String   @default("[]") // JSON
+  bozza           String? // JSON della scheda in anteprima
+  schedaSalvataId String?
+  inCorso         Boolean  @default(false) // l'AI sta rispondendo
+  errore          String?
+  chiusa          Boolean  @default(false) // "Ricomincia": resta nello storico ma non si riapre da sola
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([updatedAt])
 }

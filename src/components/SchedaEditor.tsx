@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Plus, Trash2, ChevronUp, ChevronDown, CalendarDays } from "lucide-react";
 import type { Scheda, Giorno, Esercizio } from "@/lib/scheda-schema";
 
@@ -35,9 +36,17 @@ export function SchedaEditor({
 
 
   const dc = scheda.datiCliente;
+  const libreria = useLibreria(!solaLettura);
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {libreria.length > 0 && (
+        <datalist id="libreria-esercizi">
+          {libreria.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      )}
       {/* Intestazione */}
       <div className="border-b-4 px-5 pb-4 pt-5" style={{ borderColor: colore }}>
         <Campo ro={solaLettura}
@@ -122,7 +131,7 @@ export function SchedaEditor({
                     <tr key={ei} className="group border-t border-slate-100 odd:bg-white even:bg-slate-50/60">
                       <td className="px-2 text-slate-400">{ei + 1}</td>
                       <td className="px-1">
-                        <Campo ro={solaLettura} valore={e.nome} onVal={(v) => setEsercizio(gi, ei, { nome: v })} className="font-semibold" placeholder="Nome esercizio" />
+                        <Campo ro={solaLettura} valore={e.nome} onVal={(v) => setEsercizio(gi, ei, { nome: v })} className="font-semibold" placeholder="Nome esercizio" list="libreria-esercizi" />
                       </td>
                       <td className="px-1">
                         <Campo ro={solaLettura} valore={e.serie} onVal={(v) => setEsercizio(gi, ei, { serie: v })} className="text-center" />
@@ -213,19 +222,39 @@ function Info({ etichetta, testo }: { etichetta: string; testo: string }) {
   );
 }
 
+let cacheLibreria: string[] | null = null;
+
+/** Nomi degli esercizi della libreria, per suggerirli mentre si scrive. */
+function useLibreria(attivo: boolean) {
+  const [nomi, setNomi] = useState<string[]>(cacheLibreria ?? []);
+  useEffect(() => {
+    if (!attivo || cacheLibreria) return;
+    fetch("/api/esercizi?attivi=1")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((l: { nome: string }[]) => {
+        cacheLibreria = l.map((e) => e.nome);
+        setNomi(cacheLibreria);
+      })
+      .catch(() => {});
+  }, [attivo]);
+  return nomi;
+}
+
 function Campo({
   valore,
   onVal,
   className = "",
   placeholder,
   ro,
+  list,
 }: {
   valore: string;
   onVal: (v: string) => void;
   className?: string;
   placeholder?: string;
   ro?: boolean;
+  list?: string;
 }) {
   if (ro) return <span className={`block px-1.5 py-1 ${className}`}>{valore || <span className="text-slate-300">—</span>}</span>;
-  return <input className={`campo-inline ${className}`} value={valore} placeholder={placeholder} onChange={(e) => onVal(e.target.value)} />;
+  return <input className={`campo-inline ${className}`} value={valore} placeholder={placeholder} list={list} onChange={(e) => onVal(e.target.value)} />;
 }

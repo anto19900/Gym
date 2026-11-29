@@ -10,7 +10,7 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 const standalone = path.join(root, ".next", "standalone");
-const esegui = (cmd, env = {}) => execSync(cmd, { cwd: root, stdio: "inherit", env: { ...process.env, ...env } });
+const esegui = (cmd, env = {}, cwd = root) => execSync(cmd, { cwd, stdio: "inherit", env: { ...process.env, ...env } });
 
 console.log("▶ Build Next.js (standalone)…");
 fs.rmSync(standalone, { recursive: true, force: true });
@@ -53,6 +53,9 @@ for (const f of fs.readdirSync(standalone)) {
 fs.rmSync(path.join(standalone, "prisma"), { recursive: true, force: true });
 fs.rmSync(path.join(standalone, "desktop"), { recursive: true, force: true });
 fs.rmSync(path.join(standalone, "dist-desktop"), { recursive: true, force: true });
+
+console.log("▶ Dipendenze del programma desktop (aggiornamenti automatici)…");
+esegui("npm ci --omit=dev --no-audit --no-fund", { npm_config_loglevel: "error" }, path.join(root, "desktop"));
 
 console.log("▶ Icona e versione…");
 fs.copyFileSync(path.join(root, "build", "icon.png"), path.join(root, "desktop", "icon.png"));

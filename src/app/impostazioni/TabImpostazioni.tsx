@@ -29,12 +29,23 @@ export type Imp = {
   localModelloEffettivo: string;
   localApiKeyMascherata: string;
   serverLocali: { nome: string; url: string }[];
+  colonneCarichi: number;
+  qrVideo: boolean;
+  soloLibreria: boolean;
+  testoMessaggio: string;
+  oggettoEmail: string;
+  smtpHost: string;
+  smtpPorta: number;
+  smtpSicuro: boolean;
+  smtpUtente: string;
+  smtpMittente: string;
+  smtpPasswordImpostata: boolean;
 };
 
 function useSalvataggio(onSalvato: () => void) {
   const [salvando, setSalvando] = useState(false);
   const [esito, setEsito] = useState<{ tipo: "errore" | "successo"; testo: string } | null>(null);
-  async function salva(dati: Partial<Imp> & { apiKey?: string; localApiKey?: string }, messaggio = "Impostazioni salvate.") {
+  async function salva(dati: Partial<Imp> & { apiKey?: string; localApiKey?: string; smtpPassword?: string }, messaggio = "Impostazioni salvate.") {
     setSalvando(true);
     setEsito(null);
     try {
@@ -394,6 +405,7 @@ export function TabLayout({ imp, onSalvato }: { imp: Imp; onSalvato: () => void 
     logo: imp.logo,
     eserciziPerPagina: imp.eserciziPerPagina,
     mostraDatiFisici: imp.mostraDatiFisici,
+    colonneCarichi: imp.colonneCarichi,
   });
   const { salvando, esito, setEsito, salva } = useSalvataggio(onSalvato);
 
@@ -474,6 +486,18 @@ export function TabLayout({ imp, onSalvato }: { imp: Imp; onSalvato: () => void 
               onChange={(e) => setF({ ...f, eserciziPerPagina: Number(e.target.value) || 10 })}
             />
           </label>
+          <label>
+            <span className="etichetta">Colonne per annotare i carichi</span>
+            <select className="campo" value={f.colonneCarichi} onChange={(e) => setF({ ...f, colonneCarichi: Number(e.target.value) })}>
+              <option value={-1}>Automatico (una per settimana, max 6)</option>
+              <option value={0}>Nessuna</option>
+              {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                <option key={n} value={n}>
+                  {n} colonne
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="flex items-center gap-3 pt-7">
             <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={f.mostraDatiFisici} onChange={(e) => setF({ ...f, mostraDatiFisici: e.target.checked })} />
             <span className="font-medium">Stampa età, altezza e peso</span>
@@ -516,6 +540,133 @@ export function TabLayout({ imp, onSalvato }: { imp: Imp; onSalvato: () => void 
           <div className="mt-3 border-t border-slate-200 pt-1 text-[6px] text-slate-400">{f.piePagina}</div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------ Invio schede ----------------------------- */
+
+const PRESET_EMAIL = [
+  { nome: "Gmail", host: "smtp.gmail.com", porta: 465, sicuro: true },
+  { nome: "Outlook / Hotmail", host: "smtp-mail.outlook.com", porta: 587, sicuro: false },
+  { nome: "Libero", host: "smtp.libero.it", porta: 465, sicuro: true },
+  { nome: "Aruba", host: "smtps.aruba.it", porta: 465, sicuro: true },
+  { nome: "Yahoo", host: "smtp.mail.yahoo.com", porta: 465, sicuro: true },
+];
+
+export function TabInvio({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }) {
+  const [f, setF] = useState({
+    testoMessaggio: imp.testoMessaggio,
+    oggettoEmail: imp.oggettoEmail,
+    smtpHost: imp.smtpHost,
+    smtpPorta: imp.smtpPorta,
+    smtpSicuro: imp.smtpSicuro,
+    smtpUtente: imp.smtpUtente,
+    smtpMittente: imp.smtpMittente,
+  });
+  const [password, setPassword] = useState("");
+  const [destProva, setDestProva] = useState("");
+  const [provando, setProvando] = useState(false);
+  const { salvando, esito, setEsito, salva } = useSalvataggio(onSalvato);
+
+  async function prova() {
+    setProvando(true);
+    setEsito(null);
+    try {
+      const r = await api<{ messaggio: string }>("/api/impostazioni/test-email", { method: "POST", json: { a: destProva } });
+      setEsito({ tipo: "successo", testo: r.messaggio });
+    } catch (e) {
+      setEsito({ tipo: "errore", testo: (e as Error).message });
+    } finally {
+      setProvando(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card className="space-y-4">
+        <h2 className="text-lg font-bold">Messaggio per il cliente</h2>
+        <p className="text-sm text-slate-500">
+          Usato per WhatsApp e email. Puoi usare: <code>{"{nome}"}</code> <code>{"{cognome}"}</code> <code>{"{titolo}"}</code> <code>{"{palestra}"}</code>
+        </p>
+        <textarea className="campo" rows={3} value={f.testoMessaggio} onChange={(e) => setF({ ...f, testoMessaggio: e.target.value })} />
+        <label className="block">
+          <span className="etichetta">Oggetto dell&apos;email</span>
+          <input className="campo" value={f.oggettoEmail} onChange={(e) => setF({ ...f, oggettoEmail: e.target.value })} />
+        </label>
+      </Card>
+
+      <Card className="space-y-4">
+        <h2 className="text-lg font-bold">Casella email per l&apos;invio</h2>
+        <p className="text-sm text-slate-500">
+          Serve per spedire le schede con il PDF allegato. Scegli il tuo servizio per compilare server e porta. Con <b>Gmail</b> serve una{" "}
+          <a className="font-medium text-brand-600 underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
+            password per le app
+          </a>{" "}
+          (non la password normale).
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {PRESET_EMAIL.map((p) => (
+            <button
+              key={p.nome}
+              onClick={() => setF({ ...f, smtpHost: p.host, smtpPorta: p.porta, smtpSicuro: p.sicuro })}
+              className={`rounded-full border px-4 py-2 text-sm font-semibold ${f.smtpHost === p.host ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 hover:bg-slate-50"}`}
+            >
+              {p.nome}
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_120px_auto]">
+          <label>
+            <span className="etichetta">Server SMTP</span>
+            <input className="campo font-mono" value={f.smtpHost} onChange={(e) => setF({ ...f, smtpHost: e.target.value })} placeholder="smtp.gmail.com" />
+          </label>
+          <label>
+            <span className="etichetta">Porta</span>
+            <input className="campo font-mono" type="number" value={f.smtpPorta} onChange={(e) => setF({ ...f, smtpPorta: Number(e.target.value) || 587 })} />
+          </label>
+          <label className="flex items-center gap-2 pt-7">
+            <input type="checkbox" className="h-5 w-5 accent-brand-600" checked={f.smtpSicuro} onChange={(e) => setF({ ...f, smtpSicuro: e.target.checked })} />
+            <span className="text-sm font-medium">SSL</span>
+          </label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label>
+            <span className="etichetta">Indirizzo email (utente)</span>
+            <input className="campo" value={f.smtpUtente} onChange={(e) => setF({ ...f, smtpUtente: e.target.value })} placeholder="palestra@gmail.com" autoComplete="off" />
+          </label>
+          <label>
+            <span className="etichetta">Password {imp.smtpPasswordImpostata && <span className="font-normal text-emerald-700">(impostata)</span>}</span>
+            <input
+              className="campo"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={imp.smtpPasswordImpostata ? "lascia vuoto per non cambiarla" : ""}
+              autoComplete="new-password"
+            />
+          </label>
+        </div>
+        <label className="block">
+          <span className="etichetta">Mittente mostrato (facoltativo)</span>
+          <input className="campo" value={f.smtpMittente} onChange={(e) => setF({ ...f, smtpMittente: e.target.value })} placeholder="uguale all'indirizzo email" />
+        </label>
+        <Bottone
+          grande
+          icona={<Save className="h-5 w-5" />}
+          caricamento={salvando}
+          onClick={async () => (await salva({ ...f, ...(password ? { smtpPassword: password } : {}) }, "Impostazioni di invio salvate.")) && setPassword("")}
+        >
+          Salva
+        </Bottone>
+        <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row">
+          <input className="campo flex-1" type="email" placeholder="Invia un'email di prova a…" value={destProva} onChange={(e) => setDestProva(e.target.value)} />
+          <Bottone grande variante="secondario" icona={<PlugZap className="h-5 w-5" />} caricamento={provando} disabled={!destProva.trim()} onClick={prova}>
+            Prova invio
+          </Bottone>
+        </div>
+        {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
+      </Card>
     </div>
   );
 }

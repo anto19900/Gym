@@ -5,5 +5,8 @@
   "description": "Gestionale palestra e generatore di schede di allenamento",
   "author": "Gym Schede",
   "main": "main.cjs",
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
 }

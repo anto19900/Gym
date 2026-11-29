@@ -8,7 +8,8 @@
  *  - i dati restano dopo il riavvio del PC e dopo gli aggiornamenti del programma;
  *  - disinstallando il programma i dati NON vengono cancellati.
  */
-const { app, BrowserWindow, Menu, dialog, shell, session } = require("electron");
+const { app, BrowserWindow, Menu, dialog, shell, session, ipcMain } = require("electron");
+const crypto = require("node:crypto");
 const { fork } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -35,6 +36,8 @@ let splash = null;
 let server = null;
 let porta = 0;
 let inUscita = false;
+// Codice segreto per le funzioni riservate al programma desktop (es. backup a caldo)
+const TOKEN = crypto.randomBytes(24).toString("hex");
 
 for (const d of [DIR_DATI, DIR_BACKUP, DIR_LOG]) fs.mkdirSync(d, { recursive: true });
 const log = fs.createWriteStream(path.join(DIR_LOG, "server.log"), { flags: "a" });
@@ -92,6 +95,8 @@ function avviaServer() {
     DATABASE_URL: `file:${FILE_DB.replace(/\\/g, "/")}`,
     NEXT_TELEMETRY_DISABLED: "1",
     GYM_DESKTOP: "1",
+    GYM_TOKEN: TOKEN,
+    GYM_BACKUP_DIR: DIR_BACKUP,
   };
   server = fork(script, [], { cwd: DIR_SERVER, env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   server.stdout.on("data", (d) => log.write(d));
@@ -169,7 +174,12 @@ function creaFinestra() {
     title: "Gym Schede",
     backgroundColor: "#f8fafc",
     icon: path.join(__dirname, "icon.png"),
-    webPreferences: { contextIsolation: true, sandbox: true, plugins: true /* visualizzatore PDF */ },
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      plugins: true, // visualizzatore PDF
+      preload: path.join(__dirname, "preload.cjs"),
+    },
   });
 
   // Link esterni (es. console.anthropic.com) nel browser; anteprime PDF in una nuova finestra.
@@ -219,8 +229,27 @@ async function salvaBackup() {
     filters: [{ name: "Backup Gym Schede", extensions: ["db"] }],
   });
   if (canceled || !filePath) return;
-  fs.copyFileSync(FILE_DB, filePath);
-  dialog.showMessageBox(finestra, { type: "info", message: "Backup salvato", detail: filePath });
+  try {
+    const copia = await copiaCoerente();
+    fs.copyFileSync(copia, filePath);
+    dialog.showMessageBox(finestra, { type: "info", message: "Backup salvato", detail: filePath });
+  } catch (e) {
+    dialog.showErrorBox("Backup non riuscito", String(e?.message ?? e));
+  }
+}
+
+/** Copia coerente del database anche a programma aperto (VACUUM INTO eseguito dal server). */
+async function copiaCoerente() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${porta}/api/sistema/backup`, { method: "POST", headers: { "x-gym-token": TOKEN } });
+    if (res.ok) {
+      const { file } = await res.json();
+      if (file && fs.existsSync(file)) return file;
+    }
+  } catch (e) {
+    scriviLog(`backup a caldo non riuscito, uso copia del file: ${e}`);
+  }
+  return FILE_DB;
 }
 
 async function ripristinaBackup() {
@@ -289,6 +318,10 @@ function creaMenu() {
     {
       label: "Aiuto",
       submenu: [
+        {
+          label: "Controlla aggiornamenti…",
+          click: async () => dialog.showMessageBox(finestra, { type: "info", message: "Aggiornamenti", detail: await controllaAggiornamenti(true) }),
+        },
         { label: "Apri file di log", click: () => shell.openPath(path.join(DIR_LOG, "server.log")) },
         { label: "Strumenti sviluppatore", role: "toggleDevTools" },
         { type: "separator" },
@@ -305,6 +338,123 @@ function creaMenu() {
     },
   ]);
   Menu.setApplicationMenu(menu);
+}
+
+/* ------------------------- Funzioni per la pagina ------------------------- */
+
+function nomeFileSicuro(nome) {
+  const pulito = String(nome || "scheda.pdf").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 120);
+  return pulito.toLowerCase().endsWith(".pdf") ? pulito : `${pulito}.pdf`;
+}
+
+function registraIpc() {
+  const daNostraPagina = (e) => (e.senderFrame?.url ?? "").startsWith(`http://127.0.0.1:${porta}/`);
+
+  // Salva il PDF in Documenti\Schede Palestra e lo mostra nella cartella (per allegarlo su WhatsApp)
+  ipcMain.handle("salva-pdf", async (e, url, nomeFile) => {
+    if (!daNostraPagina(e) || typeof url !== "string" || !/^\/api\/schede\/[\w-]+\/pdf(\?download=1)?$/.test(url)) {
+      throw new Error("Richiesta non valida");
+    }
+    const res = await fetch(`http://127.0.0.1:${porta}${url}`);
+    if (!res.ok) throw new Error("Impossibile generare il PDF");
+    const cartella = path.join(app.getPath("documents"), "Schede Palestra");
+    fs.mkdirSync(cartella, { recursive: true });
+    const base = nomeFileSicuro(nomeFile);
+    let dest = path.join(cartella, base);
+    for (let i = 2; fs.existsSync(dest); i++) dest = path.join(cartella, base.replace(/\.pdf$/i, ` (${i}).pdf`));
+    fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+    shell.showItemInFolder(dest);
+    return { percorso: dest };
+  });
+
+  ipcMain.handle("versione", () => app.getVersion());
+  ipcMain.handle("controlla-aggiornamenti", async () => ({ messaggio: await controllaAggiornamenti(true) }));
+}
+
+/* ------------------------- Aggiornamenti automatici ------------------------ */
+
+let autoUpdater = null;
+let aggiornamentoPronto = null;
+
+function configuraAggiornamenti() {
+  if (!app.isPackaged) return; // solo nel programma installato
+  try {
+    ({ autoUpdater } = require("electron-updater"));
+  } catch (e) {
+    scriviLog(`electron-updater non disponibile: ${e}`);
+    return;
+  }
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = { info: (m) => scriviLog(`[aggiornamenti] ${m}`), warn: (m) => scriviLog(`[aggiornamenti] ${m}`), error: (m) => scriviLog(`[aggiornamenti] ERRORE ${m}`), debug: () => {} };
+
+  autoUpdater.on("update-downloaded", async (info) => {
+    aggiornamentoPronto = info.version;
+    // Copia di sicurezza dei dati prima di aggiornare
+    try {
+      fs.copyFileSync(await copiaCoerente(), path.join(DIR_BACKUP, `prima-aggiornamento-${info.version}.db`));
+    } catch {}
+    const { response } = await dialog.showMessageBox(finestra, {
+      type: "info",
+      buttons: ["Riavvia e aggiorna", "Più tardi"],
+      defaultId: 0,
+      cancelId: 1,
+      message: `È pronta la nuova versione ${info.version} di Gym Schede`,
+      detail: "Il programma si chiude e si riapre in pochi secondi. I tuoi dati restano dove sono.\nSe scegli «Più tardi», l'aggiornamento verrà installato alla prossima chiusura.",
+    });
+    if (response === 0) installaAggiornamento();
+  });
+
+  setTimeout(() => controllaAggiornamenti(false), 15_000);
+  setInterval(() => controllaAggiornamenti(false), 4 * 60 * 60 * 1000);
+}
+
+async function installaAggiornamento() {
+  inUscita = true;
+  await fermaServer();
+  autoUpdater.quitAndInstall(true, true);
+}
+
+/** Controlla se c'è una nuova versione. In modalità manuale restituisce un messaggio per l'utente. */
+async function controllaAggiornamenti(manuale) {
+  if (!autoUpdater) return "Gli aggiornamenti automatici funzionano solo nel programma installato.";
+  if (aggiornamentoPronto) {
+    if (manuale) installaAggiornamento();
+    return `La versione ${aggiornamentoPronto} è pronta: riavvio in corso…`;
+  }
+  try {
+    const r = await autoUpdater.checkForUpdates();
+    const nuova = r?.updateInfo?.version;
+    if (nuova && nuova !== app.getVersion() && r?.isUpdateAvailable !== false) {
+      return `È disponibile la versione ${nuova}: la sto scaricando, ti avviserò quando è pronta.`;
+    }
+    return `Hai già l'ultima versione (${app.getVersion()}).`;
+  } catch (e) {
+    scriviLog(`[aggiornamenti] controllo non riuscito: ${e?.message ?? e}`);
+    return "Impossibile controllare gli aggiornamenti in questo momento (connessione assente o pagina degli aggiornamenti non raggiungibile).";
+  }
+}
+
+/** All'avvio verifica che il database sia integro; se no propone di ripristinare un backup. */
+async function verificaDatabase() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${porta}/api/sistema/stato`);
+    const stato = await res.json();
+    scriviLog(`database: integrità ${stato.integrita}, ${stato.clienti} clienti, ${stato.schede} schede`);
+    if (stato.integrita && stato.integrita !== "ok") {
+      const { response } = await dialog.showMessageBox(finestra, {
+        type: "warning",
+        buttons: ["Ripristina un backup", "Continua"],
+        defaultId: 0,
+        cancelId: 1,
+        message: "Il file dei dati sembra danneggiato",
+        detail: "Può succedere dopo uno spegnimento improvviso del PC. Ti consiglio di ripristinare l'ultimo backup automatico (cartella «backup»).",
+      });
+      if (response === 0) ripristinaBackup();
+    }
+  } catch (e) {
+    scriviLog(`verifica database non riuscita: ${e}`);
+  }
 }
 
 /* --------------------------------- Avvio ---------------------------------- */
@@ -326,7 +476,10 @@ app.whenReady().then(async () => {
     scriviLog(`avvio server su porta ${porta}, database ${FILE_DB}`);
     avviaServer();
     await attendiServer();
+    registraIpc();
     creaFinestra();
+    verificaDatabase();
+    configuraAggiornamenti();
   } catch (e) {
     scriviLog(`errore di avvio: ${e?.stack ?? e}`);
     splash?.destroy();

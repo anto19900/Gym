@@ -3,13 +3,23 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Eye, Download, Copy, Trash2, Save, Sparkles, ChevronDown, ChevronUp, StickyNote, Check, Pencil, X, FileDown } from "lucide-react";
+import { ArrowLeft, Eye, Download, Copy, Trash2, Save, Sparkles, ChevronDown, ChevronUp, StickyNote, Check, Pencil, X, FileDown, Share2, AlertTriangle } from "lucide-react";
 import { Bottone, Avviso, Card } from "@/components/ui";
 import { SchedaEditor } from "@/components/SchedaEditor";
+import { InviaScheda } from "@/components/InviaScheda";
 import { api, scaricaFile } from "@/lib/client-fetch";
 import type { Scheda } from "@/lib/scheda-schema";
 
-type SchedaArchivio = { id: string; titolo: string; obiettivo: string; durataSettimane: number; noteInterne: string; createdAt: string; contenuto: Scheda };
+type SchedaArchivio = {
+  id: string;
+  titolo: string;
+  obiettivo: string;
+  durataSettimane: number;
+  noteInterne: string;
+  createdAt: string;
+  contenuto: Scheda;
+  danneggiata?: boolean;
+};
 type Cliente = {
   id: string;
   nome: string;
@@ -199,6 +209,7 @@ function SchedaCard({
   onEliminata: () => void;
 }) {
   const [dati, setDati] = useState(s);
+  const [invio, setInvio] = useState(false);
   // La scheda più recente si apre subito, così è pronta da consultare o modificare
   const [aperta, setAperta] = useState(recente);
   const [bozza, setBozza] = useState<Scheda | null>(null);
@@ -300,6 +311,9 @@ function SchedaCard({
         <Bottone variante="secondario" icona={<Download className="h-4 w-4" />} onClick={() => pdf(true)}>
           Scarica
         </Bottone>
+        <Bottone variante="secondario" icona={<Share2 className="h-4 w-4" />} onClick={() => setInvio(true)} disabled={s.danneggiata}>
+          Invia
+        </Bottone>
         <Link href={`/nuova-scheda?cliente=${clienteId}&rinnova=${s.id}`}>
           <Bottone variante="secondario" icona={<Copy className="h-4 w-4" />}>Duplica e Rinnova</Bottone>
         </Link>
@@ -311,6 +325,12 @@ function SchedaCard({
         <Bottone variante="fantasma" className="ml-auto text-red-500" icona={<Trash2 className="h-4 w-4" />} onClick={elimina} aria-label="Elimina scheda" />
       </div>
 
+      {s.danneggiata && (
+        <div className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          <AlertTriangle className="h-4 w-4" /> Questa scheda è danneggiata e non può essere aperta. Puoi eliminarla o ripristinare un backup.
+        </div>
+      )}
+      {invio && <InviaScheda schedaId={s.id} onChiudi={() => setInvio(false)} />}
       <label className="mt-4 block">
         <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase text-slate-500">
           <StickyNote className="h-3.5 w-3.5" /> Note interne (non stampate)

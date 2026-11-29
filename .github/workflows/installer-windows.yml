@@ -51,14 +51,28 @@ jobs:
       - name: Controllo dei tipi
         run: npx tsc --noEmit
 
+      - name: Versione dal tag della release
+        if: env.TAG_RELEASE != ''
+        run: node scripts/versione-da-tag.mjs "${{ env.TAG_RELEASE }}"
+
       - name: Compila installer
         run: npm run desktop:prepara && npx electron-builder --projectDir desktop --win nsis --publish never
+
+      - name: Verifica file per gli aggiornamenti automatici
+        shell: pwsh
+        run: |
+          if (!(Test-Path dist-desktop/latest.yml)) { throw "latest.yml mancante: gli aggiornamenti automatici non funzionerebbero" }
+          if (!(Test-Path "dist-desktop/win-unpacked/resources/app-update.yml")) { throw "app-update.yml mancante nel programma" }
+          Get-Content dist-desktop/latest.yml
 
       - name: Carica installer
         uses: actions/upload-artifact@v7
         with:
           name: GymSchede-Setup-Windows
-          path: dist-desktop/*.exe
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/*.blockmap
+            dist-desktop/latest.yml
           retention-days: 30
           if-no-files-found: error
 
@@ -67,4 +81,8 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG_RELEASE }}
-          files: dist-desktop/*.exe
+          # latest.yml e .blockmap servono agli aggiornamenti automatici del programma
+          files: |
+            dist-desktop/*.exe
+            dist-desktop/*.blockmap
+            dist-desktop/latest.yml
