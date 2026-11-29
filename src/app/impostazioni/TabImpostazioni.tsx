@@ -40,6 +40,9 @@ export type Imp = {
   smtpUtente: string;
   smtpMittente: string;
   smtpPasswordImpostata: boolean;
+  testoPromemoria: string;
+  titolareTrattamento: string;
+  testoPrivacy: string;
 };
 
 function useSalvataggio(onSalvato: () => void) {
@@ -563,6 +566,7 @@ export function TabInvio({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }
     smtpSicuro: imp.smtpSicuro,
     smtpUtente: imp.smtpUtente,
     smtpMittente: imp.smtpMittente,
+    testoPromemoria: imp.testoPromemoria,
   });
   const [password, setPassword] = useState("");
   const [destProva, setDestProva] = useState("");
@@ -594,6 +598,16 @@ export function TabInvio({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }
           <span className="etichetta">Oggetto dell&apos;email</span>
           <input className="campo" value={f.oggettoEmail} onChange={(e) => setF({ ...f, oggettoEmail: e.target.value })} />
         </label>
+        <label className="block">
+          <span className="etichetta">Promemoria scadenza abbonamento (WhatsApp)</span>
+          <span className="mb-1 block text-xs text-slate-500">
+            Puoi usare <code>{"{nome}"}</code> <code>{"{abbonamento}"}</code> <code>{"{scadenza}"}</code> <code>{"{palestra}"}</code>
+          </span>
+          <textarea className="campo" rows={3} value={f.testoPromemoria} onChange={(e) => setF({ ...f, testoPromemoria: e.target.value })} />
+        </label>
+        <Bottone icona={<Save className="h-4 w-4" />} caricamento={salvando} onClick={() => salva({ testoMessaggio: f.testoMessaggio, oggettoEmail: f.oggettoEmail, testoPromemoria: f.testoPromemoria }, "Testi salvati.")}>
+          Salva testi
+        </Bottone>
       </Card>
 
       <Card className="space-y-4">
@@ -668,5 +682,41 @@ export function TabInvio({ imp, onSalvato }: { imp: Imp; onSalvato: () => void }
         {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
       </Card>
     </div>
+  );
+}
+
+/* -------------------------------- Privacy -------------------------------- */
+
+export function TabPrivacy({ imp, onSalvato, predefinita }: { imp: Imp; onSalvato: () => void; predefinita: string }) {
+  const [titolare, setTitolare] = useState(imp.titolareTrattamento);
+  const [testo, setTesto] = useState(imp.testoPrivacy || predefinita);
+  const { salvando, esito, salva } = useSalvataggio(onSalvato);
+  return (
+    <Card className="space-y-5">
+      <p className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        Il programma conserva <b>dati sulla salute</b> (infortuni, note mediche, misure): per legge (GDPR, art. 9) serve il consenso scritto del cliente. Nella pagina
+        di ogni cliente trovi «Modulo da firmare», «Esporta tutti i dati» e «Cancella tutto». Fai verificare il testo dell&apos;informativa al tuo consulente.
+      </p>
+      <label className="block">
+        <span className="etichetta">Titolare del trattamento (ragione sociale, indirizzo, P. IVA)</span>
+        <input className="campo" value={titolare} onChange={(e) => setTitolare(e.target.value)} placeholder="es. Iron Fit Gym SSD a r.l., Via Roma 12, Milano – P.IVA 01234567890" />
+      </label>
+      <label className="block">
+        <span className="etichetta">Testo dell&apos;informativa stampata nel modulo</span>
+        <span className="mb-1 block text-xs text-slate-500">
+          Puoi usare <code>{"{titolare}"}</code> <code>{"{palestra}"}</code> <code>{"{cliente}"}</code>. Lascia un paragrafo vuoto tra i paragrafi.
+        </span>
+        <textarea className="campo text-sm leading-relaxed" rows={14} value={testo} onChange={(e) => setTesto(e.target.value)} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Bottone grande icona={<Save className="h-5 w-5" />} caricamento={salvando} onClick={() => salva({ titolareTrattamento: titolare, testoPrivacy: testo === predefinita ? "" : testo })}>
+          Salva
+        </Bottone>
+        <Bottone variante="fantasma" onClick={() => setTesto(predefinita)}>
+          Ripristina testo predefinito
+        </Bottone>
+      </div>
+      {esito && <Avviso tipo={esito.tipo}>{esito.testo}</Avviso>}
+    </Card>
   );
 }

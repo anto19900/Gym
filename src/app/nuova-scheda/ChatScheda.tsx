@@ -15,6 +15,7 @@ import {
   MessageSquare,
   ClipboardList,
   Share2,
+  LayoutTemplate,
   History,
   Trash2,
   X,
@@ -22,6 +23,7 @@ import {
 import { Bottone, Avviso } from "@/components/ui";
 import { SchedaEditor } from "@/components/SchedaEditor";
 import { InviaScheda } from "@/components/InviaScheda";
+import { SceltaModello, SalvaModello, type VoceModello } from "@/components/Modelli";
 import { api, scaricaFile } from "@/lib/client-fetch";
 import type { Scheda, DatiRaccolti } from "@/lib/scheda-schema";
 
@@ -85,6 +87,9 @@ export function ChatScheda() {
   const [colori, setColori] = useState({ primario: "#E11D48", secondario: "#111827" });
   const [vistaMobile, setVistaMobile] = useState<"chat" | "scheda">("chat");
   const [invioAperto, setInvioAperto] = useState<string | null>(null);
+  const [sceltaModello, setSceltaModello] = useState(false);
+  const [salvaModello, setSalvaModello] = useState(false);
+  const [avviso, setAvviso] = useState<string | null>(null);
 
   // Salvataggio della conversazione nel database
   const [convId, setConvId] = useState<string | null>(null);
@@ -214,8 +219,18 @@ export function ChatScheda() {
   useEffect(() => {
     const cid = params.get("cliente");
     const rinnova = params.get("rinnova");
+    const conv = params.get("conv");
     (async () => {
-      if (cid) {
+      if (conv) {
+        // Apertura diretta di una bozza (es. dalla pagina Home)
+        try {
+          await api(`/api/conversazioni/${conv}`, { method: "PUT", json: { chiusa: false } });
+          applica(await api<StatoSalvato>(`/api/conversazioni/${conv}`));
+        } catch (e) {
+          setErrore((e as Error).message);
+        }
+        router.replace("/nuova-scheda");
+      } else if (cid) {
         await selezionaCliente(cid, rinnova);
         router.replace("/nuova-scheda");
       } else {
@@ -341,12 +356,14 @@ export function ChatScheda() {
     }
   }
 
-  async function invia(testo: string, forza?: "genera") {
+  async function invia(testo: string, forza?: "genera", modello?: VoceModello) {
     if (inAttesa) return;
     const t = testo.trim();
     if (!t && !forza) return;
     setErrore(null);
-    const nuovi: Msg[] = t ? [...messaggi, { role: "user", content: t }] : [...messaggi, { role: "user", content: "Genera la scheda." }];
+    const nuovi: Msg[] = t
+      ? [...messaggi, { role: "user", content: t }]
+      : [...messaggi, { role: "user", content: modello ? `Parti dal modello «${modello.nome}» e adattalo al cliente.` : "Genera la scheda." }];
     setMessaggi(nuovi);
     setInput("");
     setInAttesa(true);
@@ -365,6 +382,7 @@ export function ChatScheda() {
           bozza,
           datiRaccolti: dati,
           forza: forza ?? null,
+          modelloId: modello?.id ?? null,
         },
       });
       setMessaggi([...nuovi, { role: "assistant", content: r.risposta }]);
@@ -411,6 +429,20 @@ export function ChatScheda() {
       setErrore((e as Error).message);
     } finally {
       setSalvando(false);
+    }
+  }
+
+  async function usaModello(m: VoceModello) {
+    setSceltaModello(false);
+    setErrore(null);
+    try {
+      const s = await api<Scheda>(`/api/modelli/${m.id}/applica`, { method: "POST", json: dati });
+      setBozza(s);
+      setSalvata(null);
+      setVistaMobile("scheda");
+      setMessaggi((prev) => [...prev, { role: "assistant", content: `Ho caricato il modello «${m.nome}». Puoi modificarlo cliccando sui campi o chiedermi dei cambiamenti.` }]);
+    } catch (e) {
+      setErrore((e as Error).message);
     }
   }
 
@@ -553,6 +585,12 @@ export function ChatScheda() {
               </Avviso>
             )}
 
+            {!bozza && !inAttesa && (
+              <Bottone variante="secondario" className="w-full" icona={<LayoutTemplate className="h-4 w-4" />} onClick={() => setSceltaModello(true)}>
+                Parti da un modello
+              </Bottone>
+            )}
+
             {puoGenerare && (
               <Bottone grande className="w-full text-lg" icona={<Sparkles className="h-5 w-5" />} onClick={() => invia("", "genera")}>
                 Genera Scheda PDF
@@ -606,6 +644,9 @@ export function ChatScheda() {
           <section className={`min-h-0 flex-1 flex-col bg-slate-100 ${vistaMobile === "scheda" ? "flex" : "hidden lg:flex"}`}>
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-3">
               <div className="mr-auto text-sm text-slate-500">Clicca su qualsiasi testo per modificarlo</div>
+              <Bottone variante="secondario" icona={<LayoutTemplate className="h-4 w-4" />} onClick={() => setSalvaModello(true)}>
+                Salva come modello
+              </Bottone>
               <Bottone variante="secondario" icona={<Eye className="h-4 w-4" />} onClick={anteprimaPdf}>
                 Anteprima PDF
               </Bottone>
@@ -617,6 +658,11 @@ export function ChatScheda() {
               </Bottone>
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6">
+              {avviso && (
+                <Avviso tipo="successo" onChiudi={() => setAvviso(null)}>
+                  {avviso}
+                </Avviso>
+              )}
               {salvata && (
                 <Avviso tipo="successo">
                   Scheda salvata nello storico del cliente.{" "}
@@ -643,6 +689,26 @@ export function ChatScheda() {
         )}
       </div>
       {invioAperto && <InviaScheda schedaId={invioAperto} onChiudi={() => setInvioAperto(null)} />}
+      {sceltaModello && (
+        <SceltaModello
+          puoAdattare={mancanti.length === 0}
+          onChiudi={() => setSceltaModello(false)}
+          onUsa={usaModello}
+          onAdatta={(m) => {
+            setSceltaModello(false);
+            invia("", "genera", m);
+          }}
+        />
+      )}
+      {bozza && salvaModello && (
+        <SalvaModello
+          scheda={bozza}
+          onChiudi={(nome) => {
+            setSalvaModello(false);
+            if (nome) setAvviso(`Modello «${nome}» salvato. Lo trovi nel menu Modelli.`);
+          }}
+        />
+      )}
     </div>
   );
 }

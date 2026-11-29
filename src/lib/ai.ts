@@ -20,6 +20,7 @@ export type MessaggioChat = { role: "user" | "assistant"; content: string };
 export type ContestoChat = {
   clienteId?: string | null;
   schedaBaseId?: string | null; // "Duplica e Rinnova"
+  modelloId?: string | null; // scheda da adattare partendo da un modello
   bozza?: Scheda | null; // scheda attualmente in anteprima
   datiRaccolti?: Partial<DatiRaccolti> | null;
 };
@@ -98,7 +99,7 @@ async function systemDinamico(ctx: ContestoChat): Promise<string> {
   if (ctx.clienteId) {
     const c = await prisma.cliente.findUnique({
       where: { id: ctx.clienteId },
-      include: { schede: { orderBy: { createdAt: "desc" }, take: 1 } },
+      include: { schede: { orderBy: { createdAt: "desc" }, take: 1 }, misure: { orderBy: { data: "desc" }, take: 4 } },
     });
     if (c) {
       parti.push(`<cliente_in_archivio>
@@ -108,6 +109,21 @@ Obiettivo: ${c.obiettivo ?? "?"} | Giorni/settimana: ${c.giorniSettimana ?? "?"}
 Problematiche/infortuni: ${c.problematiche || "nessuna segnalata"}
 Note: ${c.note || "-"}
 </cliente_in_archivio>`);
+      if (c.misure.length) {
+        const riga = (m: (typeof c.misure)[number]) =>
+          [
+            m.data.toISOString().slice(0, 10),
+            m.peso != null && `peso ${m.peso} kg`,
+            m.grasso != null && `grasso ${m.grasso}%`,
+            m.vita != null && `vita ${m.vita} cm`,
+            m.fianchi != null && `fianchi ${m.fianchi} cm`,
+          ]
+            .filter(Boolean)
+            .join(", ");
+        parti.push(
+          `<misure_recenti>\n${c.misure.map(riga).join("\n")}\n</misure_recenti>\nUsa l'andamento delle misure per calibrare la progressione (es. se il peso non scende, aumenta il lavoro metabolico).`,
+        );
+      }
       const ultima = c.schede[0];
       const ultimaScheda = ultima ? leggiSchedaSicura(ultima.contenuto) : null;
       if (ultima && ultimaScheda && ultima.id !== ctx.schedaBaseId) {
@@ -124,6 +140,16 @@ Note: ${c.note || "-"}
     if (base && baseScheda) {
       parti.push(
         `<scheda_da_rinnovare data="${base.createdAt.toISOString().slice(0, 10)}">\n${schedaInTesto(baseScheda)}${base.noteInterne ? `\nNote interne del titolare su questa scheda: ${base.noteInterne}` : ""}\n</scheda_da_rinnovare>\nIl titolare vuole creare il MESOCICLO SUCCESSIVO di questa scheda: mantieni lo stesso split e la stessa logica, ma progredisci (varianti degli esercizi, schemi di ripetizioni diversi, tecniche di intensità se coerenti con la metodologia).`,
+      );
+    }
+  }
+
+  if (ctx.modelloId) {
+    const m = await prisma.modello.findUnique({ where: { id: ctx.modelloId } });
+    const ms = m ? leggiSchedaSicura(m.contenuto) : null;
+    if (m && ms) {
+      parti.push(
+        `<modello_di_partenza nome="${m.nome}">\n${schedaInTesto(ms)}\n</modello_di_partenza>\nIl titolare vuole partire da questo modello: mantieni struttura, split e stile, adattando esercizi, volume e note al cliente (età, livello, problematiche, giorni disponibili).`,
       );
     }
   }

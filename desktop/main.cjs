@@ -197,7 +197,7 @@ function creaFinestra() {
     }
   });
 
-  finestra.loadURL(`${base}/nuova-scheda`);
+  finestra.loadURL(`${base}/`);
   finestra.once("ready-to-show", () => {
     splash?.destroy();
     splash = null;
@@ -340,6 +340,76 @@ function creaMenu() {
   Menu.setApplicationMenu(menu);
 }
 
+/* --------------------------- Backup su cloud ----------------------------- */
+
+const FILE_CONFIG = path.join(app.getPath("userData"), "config.json");
+const leggiConfig = () => {
+  try {
+    return JSON.parse(fs.readFileSync(FILE_CONFIG, "utf8"));
+  } catch {
+    return {};
+  }
+};
+const scriviConfig = (c) => fs.writeFileSync(FILE_CONFIG, JSON.stringify(c, null, 2));
+
+/** Cartelle di OneDrive / Google Drive / Dropbox presenti su questo PC. */
+function cartelleCloud() {
+  const home = app.getPath("home");
+  const candidati = [
+    ["OneDrive", process.env.OneDrive],
+    ["OneDrive (personale)", process.env.OneDriveConsumer],
+    ["OneDrive (lavoro)", process.env.OneDriveCommercial],
+    ["Google Drive", "G:\\Il mio Drive"],
+    ["Google Drive", "G:\\My Drive"],
+    ["Google Drive", path.join(home, "Google Drive")],
+    ["Dropbox", path.join(home, "Dropbox")],
+  ];
+  const visti = new Set();
+  return candidati
+    .filter(([, p]) => p && fs.existsSync(p) && !visti.has(p) && visti.add(p))
+    .map(([nome, percorso]) => ({ nome, percorso }));
+}
+
+function statoBackupCloud() {
+  const c = leggiConfig().backupCloud ?? {};
+  return { cartella: c.cartella ?? null, ultimo: c.ultimo ?? null, esito: c.esito ?? null, ok: c.ok ?? null, suggerimenti: cartelleCloud() };
+}
+
+/** Copia coerente del database nella cartella cloud (una copia al giorno, ultime 30). */
+async function eseguiBackupCloud() {
+  const config = leggiConfig();
+  const bc = config.backupCloud;
+  if (!bc?.cartella) return statoBackupCloud();
+  try {
+    const dest = path.join(bc.cartella, "Gym Schede Backup");
+    fs.mkdirSync(dest, { recursive: true });
+    const copia = await copiaCoerente();
+    const file = path.join(dest, `gym-${new Date().toISOString().slice(0, 10)}.db`);
+    fs.copyFileSync(copia, `${file}.tmp`);
+    fs.renameSync(`${file}.tmp`, file); // il cloud non carica mai un file a metà
+    const vecchi = fs.readdirSync(dest).filter((f) => /^gym-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().reverse().slice(30);
+    for (const f of vecchi) fs.rmSync(path.join(dest, f), { force: true });
+    Object.assign(bc, { ultimo: new Date().toISOString(), ok: true, esito: `copiato in ${path.basename(file)}` });
+  } catch (e) {
+    Object.assign(bc, { ultimo: new Date().toISOString(), ok: false, esito: `non riuscito: ${e?.message ?? e}` });
+    scriviLog(`backup cloud non riuscito: ${e?.stack ?? e}`);
+  }
+  scriviConfig(config);
+  return statoBackupCloud();
+}
+
+/** Ogni ora controlla se serve il backup giornaliero su cloud. */
+function pianificaBackupCloud() {
+  const controlla = () => {
+    const bc = leggiConfig().backupCloud;
+    if (!bc?.cartella) return;
+    const ultimo = bc.ultimo ? new Date(bc.ultimo).getTime() : 0;
+    if (Date.now() - ultimo > 20 * 60 * 60 * 1000 || bc.ok === false) eseguiBackupCloud();
+  };
+  setTimeout(controlla, 60_000);
+  setInterval(controlla, 60 * 60 * 1000);
+}
+
 /* ------------------------- Funzioni per la pagina ------------------------- */
 
 function nomeFileSicuro(nome) {
@@ -368,6 +438,32 @@ function registraIpc() {
   });
 
   ipcMain.handle("versione", () => app.getVersion());
+
+  ipcMain.handle("backup-cloud", async (e, azione) => {
+    if (!daNostraPagina(e)) throw new Error("Richiesta non valida");
+    if (azione === "stato") return statoBackupCloud();
+    if (azione === "esegui") return eseguiBackupCloud();
+    if (azione === "disattiva") {
+      const c = leggiConfig();
+      delete c.backupCloud;
+      scriviConfig(c);
+      return statoBackupCloud();
+    }
+    if (azione === "scegli") {
+      const sugg = cartelleCloud()[0]?.percorso;
+      const { canceled, filePaths } = await dialog.showOpenDialog(finestra, {
+        title: "Scegli la cartella di OneDrive, Google Drive o Dropbox",
+        defaultPath: sugg ?? app.getPath("home"),
+        properties: ["openDirectory", "createDirectory"],
+      });
+      if (canceled || !filePaths[0]) return statoBackupCloud();
+      const c = leggiConfig();
+      c.backupCloud = { cartella: filePaths[0] };
+      scriviConfig(c);
+      return eseguiBackupCloud();
+    }
+    throw new Error("Azione sconosciuta");
+  });
   ipcMain.handle("controlla-aggiornamenti", async () => ({ messaggio: await controllaAggiornamenti(true) }));
 }
 
@@ -480,6 +576,7 @@ app.whenReady().then(async () => {
     creaFinestra();
     verificaDatabase();
     configuraAggiornamenti();
+    pianificaBackupCloud();
   } catch (e) {
     scriviLog(`errore di avvio: ${e?.stack ?? e}`);
     splash?.destroy();

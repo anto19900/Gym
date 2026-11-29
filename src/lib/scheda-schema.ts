@@ -121,3 +121,12 @@ export function leggiSchedaSicura(contenuto: string): Scheda | null {
     return null;
   }
 }
+
+/** Un modello non contiene dati personali: restano solo obiettivo e frequenza. */
+export function anonimizza(s: Scheda): Scheda {
+  return {
+    ...s,
+    datiCliente: { nome: "", cognome: "", eta: null, altezza: null, peso: null, obiettivo: s.datiCliente.obiettivo, giorniSettimana: s.datiCliente.giorniSettimana, problematiche: "" },
+  };
+}
+

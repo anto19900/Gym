@@ -18,6 +18,7 @@ export const GET = gestisci(async (req: Request) => {
     include: {
       _count: { select: { schede: true } },
       schede: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, titolo: true } },
+      abbonamenti: { orderBy: { scadenza: "desc" }, take: 1, select: { scadenza: true, pagato: true } },
     },
   });
   return NextResponse.json(clienti);
@@ -25,6 +26,6 @@ export const GET = gestisci(async (req: Request) => {
 
 export const POST = gestisci(async (req: Request) => {
   const dati = ClienteInput.parse(await req.json());
-  const cliente = await prisma.cliente.create({ data: dati });
+  const cliente = await prisma.cliente.create({ data: { ...dati, ...(dati.consensoPrivacy ? { consensoData: new Date() } : {}) } });
   return NextResponse.json(cliente, { status: 201 });
 });

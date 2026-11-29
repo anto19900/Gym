@@ -54,6 +54,9 @@ const Aggiornamento = z
     smtpUtente: z.string().trim(),
     smtpPassword: z.string(),
     smtpMittente: z.string().trim(),
+    testoPromemoria: z.string().max(1000),
+    titolareTrattamento: z.string().max(200),
+    testoPrivacy: z.string().max(10000),
   })
   .partial();
 
