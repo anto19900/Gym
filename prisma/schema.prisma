@@ -89,3 +89,23 @@ model Impostazioni {
   eserciziPerPagina   Int     @default(10)
   mostraDatiFisici    Boolean @default(true)
 }
+
+// Conversazioni della chat "Nuova Scheda": salvate per non perderle cambiando menu o chiudendo il programma
+model Conversazione {
+  id              String   @id @default(cuid())
+  titolo          String   @default("")
+  clienteId       String?
+  schedaBaseId    String?
+  messaggi        String   @default("[]") // JSON: [{ role, content }]
+  datiRaccolti    String   @default("{}") // JSON
+  mancanti        String   @default("[]") // JSON
+  bozza           String? // JSON della scheda in anteprima
+  schedaSalvataId String?
+  inCorso         Boolean  @default(false) // l'AI sta rispondendo
+  errore          String?
+  chiusa          Boolean  @default(false) // "Ricomincia": resta nello storico ma non si riapre da sola
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([updatedAt])
+}

@@ -93,4 +93,27 @@ CREATE INDEX "Cliente_cognome_nome_idx" ON "Cliente"("cognome", "nome");
 CREATE INDEX "Scheda_clienteId_createdAt_idx" ON "Scheda"("clienteId", "createdAt");
 `,
   },
+  {
+    nome: "0002_conversazioni",
+    sql: `
+CREATE TABLE "Conversazione" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "titolo" TEXT NOT NULL DEFAULT '',
+    "clienteId" TEXT,
+    "schedaBaseId" TEXT,
+    "messaggi" TEXT NOT NULL DEFAULT '[]',
+    "datiRaccolti" TEXT NOT NULL DEFAULT '{}',
+    "mancanti" TEXT NOT NULL DEFAULT '[]',
+    "bozza" TEXT,
+    "schedaSalvataId" TEXT,
+    "inCorso" BOOLEAN NOT NULL DEFAULT false,
+    "errore" TEXT,
+    "chiusa" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+);
+
+CREATE INDEX "Conversazione_updatedAt_idx" ON "Conversazione"("updatedAt");
+`,
+  },
 ];
