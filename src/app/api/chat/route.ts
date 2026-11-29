@@ -19,6 +19,8 @@ const Corpo = z.object({
   forza: z.enum(["genera"]).nullish(),
   /** Se presente, domanda e risposta vengono salvate nella conversazione (anche se si cambia pagina) */
   conversazioneId: z.string().nullish(),
+  /** Con forza "genera": parte da un modello di scheda e lo adatta al cliente */
+  modelloId: z.string().nullish(),
 });
 type Corpo = z.infer<typeof Corpo>;
 type Risultato = { risposta: string; datiCliente: Partial<DatiRaccolti>; mancanti: string[]; scheda: Scheda | null };
@@ -35,6 +37,7 @@ async function elabora(body: Corpo): Promise<Risultato> {
   const ctx = {
     clienteId: body.clienteId,
     schedaBaseId: body.schedaBaseId,
+    modelloId: body.modelloId,
     bozza: body.bozza ?? null,
     datiRaccolti: body.datiRaccolti ?? null,
   };
@@ -42,7 +45,8 @@ async function elabora(body: Corpo): Promise<Risultato> {
   // Pulsante "Genera": salta la conversazione e genera direttamente.
   if (body.forza === "genera") {
     const dati = body.datiRaccolti ?? {};
-    const scheda = await generaScheda({ dati, istruzioni: "", messaggi: body.messaggi, ctx: { ...ctx, bozza: null } });
+    const istruzioni = body.modelloId ? "Adatta il modello di partenza a questo cliente." : "";
+    const scheda = await generaScheda({ dati, istruzioni, messaggi: body.messaggi, ctx: { ...ctx, bozza: null } });
     return {
       risposta: `Ecco la scheda di ${scheda.datiCliente.nome}! Puoi modificarla cliccando sui campi, oppure chiedermi dei cambiamenti qui in chat.`,
       datiCliente: dati,

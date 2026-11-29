@@ -25,7 +25,11 @@ model Cliente {
   note            String   @default("")
   telefono        String   @default("")
   email           String   @default("")
+  consensoPrivacy Boolean  @default(false) // consenso al trattamento dei dati (anche sanitari)
+  consensoData    DateTime?
   schede          Scheda[]
+  misure          Misura[]
+  abbonamenti     Abbonamento[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -101,6 +105,56 @@ model Impostazioni {
   smtpUtente          String  @default("")
   smtpPassword        String  @default("")
   smtpMittente        String  @default("")
+  // Promemoria abbonamento e privacy
+  testoPromemoria     String  @default("Ciao {nome}! Ti ricordiamo che il tuo abbonamento «{abbonamento}» scade il {scadenza}. Passa in segreteria per rinnovarlo. A presto!")
+  titolareTrattamento String  @default("")
+  testoPrivacy        String  @default("")
+}
+
+// Misure del cliente nel tempo (per il grafico dei progressi)
+model Misura {
+  id         String   @id @default(cuid())
+  clienteId  String
+  cliente    Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  data       DateTime @default(now())
+  peso       Float?
+  grasso     Float? // % massa grassa
+  vita       Float? // cm
+  fianchi    Float?
+  petto      Float?
+  braccio    Float?
+  coscia     Float?
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([clienteId, data])
+}
+
+// Abbonamenti e pagamenti
+model Abbonamento {
+  id        String   @id @default(cuid())
+  clienteId String
+  cliente   Cliente  @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  tipo      String   @default("Mensile")
+  inizio    DateTime
+  scadenza  DateTime
+  importo   Float?
+  pagato    Boolean  @default(false)
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([clienteId, scadenza])
+  @@index([scadenza])
+}
+
+// Modelli di scheda riutilizzabili
+model Modello {
+  id          String   @id @default(cuid())
+  nome        String
+  descrizione String   @default("")
+  contenuto   String // JSON della scheda (SchedaSchema)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 // Libreria esercizi: nomi ufficiali della palestra, gruppo muscolare, esecuzione e video

@@ -3,10 +3,14 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Eye, Download, Copy, Trash2, Save, Sparkles, ChevronDown, ChevronUp, StickyNote, Check, Pencil, X, FileDown, Share2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Eye, Download, Copy, Trash2, Save, Sparkles, ChevronDown, ChevronUp, StickyNote, Check, Pencil, X, FileDown, Share2, AlertTriangle, LayoutTemplate, UserPlus } from "lucide-react";
 import { Bottone, Avviso, Card } from "@/components/ui";
 import { SchedaEditor } from "@/components/SchedaEditor";
 import { InviaScheda } from "@/components/InviaScheda";
+import { SalvaModello } from "@/components/Modelli";
+import { Misure, type Misura } from "@/components/cliente/Misure";
+import { Abbonamenti, type Abbonamento } from "@/components/cliente/Abbonamenti";
+import { Privacy } from "@/components/cliente/Privacy";
 import { api, scaricaFile } from "@/lib/client-fetch";
 import type { Scheda } from "@/lib/scheda-schema";
 
@@ -34,7 +38,11 @@ type Cliente = {
   note: string;
   telefono: string;
   email: string;
+  consensoPrivacy: boolean;
+  consensoData: string | null;
   schede: SchedaArchivio[];
+  misure: Misura[];
+  abbonamenti: Abbonamento[];
 };
 
 export default function ClientePage({ params }: { params: Promise<{ id: string }> }) {
@@ -97,15 +105,6 @@ export default function ClientePage({ params }: { params: Promise<{ id: string }
     }
   }
 
-  async function eliminaCliente() {
-    if (!c || !confirm(`Eliminare definitivamente ${c.nome} ${c.cognome} e tutte le sue schede?`)) return;
-    try {
-      await api(`/api/clienti/${id}`, { method: "DELETE" });
-      router.push("/clienti");
-    } catch (e) {
-      setErrore((e as Error).message);
-    }
-  }
 
   if (!c) return <div className="p-8 text-slate-400">{errore ?? "Caricamento…"}</div>;
 
@@ -137,7 +136,8 @@ export default function ClientePage({ params }: { params: Promise<{ id: string }
       </div>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[380px_1fr]">
-        {/* Anagrafica */}
+        {/* Anagrafica e privacy */}
+        <div className="space-y-6">
         <Card className="h-fit">
           <h2 className="mb-4 text-lg font-bold">Dati del cliente</h2>
           <div className="grid grid-cols-2 gap-3">
@@ -171,15 +171,17 @@ export default function ClientePage({ params }: { params: Promise<{ id: string }
             <Bottone grande className="flex-1" icona={<Save className="h-5 w-5" />} caricamento={salvando} onClick={salvaAnagrafica}>
               Salva dati
             </Bottone>
-            <Bottone variante="pericolo" icona={<Trash2 className="h-4 w-4" />} onClick={eliminaCliente}>
-              Elimina
-            </Bottone>
           </div>
         </Card>
 
-        {/* Storico schede */}
-        <div className="min-w-0">
-          <h2 className="mb-3 text-lg font-bold">Storico schede ({c.schede.length})</h2>
+        <Privacy cliente={c} onCambio={carica} onErrore={setErrore} onEliminato={() => router.push("/clienti")} />
+        </div>
+
+        {/* Abbonamento, misure e storico schede */}
+        <div className="min-w-0 space-y-6">
+          <Abbonamenti clienteId={c.id} abbonamenti={c.abbonamenti} onCambio={carica} />
+          <Misure clienteId={c.id} misure={c.misure} onCambio={carica} />
+          <h2 className="text-lg font-bold">Storico schede ({c.schede.length})</h2>
           {c.schede.length === 0 ? (
             <Card className="py-10 text-center text-slate-500">Nessuna scheda ancora per questo cliente.</Card>
           ) : (
@@ -210,6 +212,9 @@ function SchedaCard({
 }) {
   const [dati, setDati] = useState(s);
   const [invio, setInvio] = useState(false);
+  const [modello, setModello] = useState(false);
+  const [copia, setCopia] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
   // La scheda più recente si apre subito, così è pronta da consultare o modificare
   const [aperta, setAperta] = useState(recente);
   const [bozza, setBozza] = useState<Scheda | null>(null);
@@ -322,6 +327,12 @@ function SchedaCard({
             {aperta ? "Nascondi" : "Dettagli"}
           </Bottone>
         )}
+        <Bottone variante="fantasma" icona={<LayoutTemplate className="h-4 w-4" />} onClick={() => setModello(true)} disabled={s.danneggiata}>
+          Salva come modello
+        </Bottone>
+        <Bottone variante="fantasma" icona={<UserPlus className="h-4 w-4" />} onClick={() => setCopia(true)} disabled={s.danneggiata}>
+          Copia su altro cliente
+        </Bottone>
         <Bottone variante="fantasma" className="ml-auto text-red-500" icona={<Trash2 className="h-4 w-4" />} onClick={elimina} aria-label="Elimina scheda" />
       </div>
 
@@ -331,6 +342,33 @@ function SchedaCard({
         </div>
       )}
       {invio && <InviaScheda schedaId={s.id} onChiudi={() => setInvio(false)} />}
+      {modello && (
+        <SalvaModello
+          scheda={dati.contenuto}
+          onChiudi={(nome) => {
+            setModello(false);
+            if (nome) setMsg(`Modello «${nome}» salvato.`);
+          }}
+        />
+      )}
+      {copia && (
+        <CopiaSuCliente
+          schedaId={s.id}
+          esclusoId={clienteId}
+          onChiudi={(esito) => {
+            setCopia(false);
+            if (esito) setMsg(esito);
+          }}
+        />
+      )}
+      {msg && (
+        <div className="mt-3 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+          <Check className="h-4 w-4" /> {msg}
+          <button className="ml-auto text-emerald-700" onClick={() => setMsg(null)} aria-label="Chiudi">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       <label className="mt-4 block">
         <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase text-slate-500">
           <StickyNote className="h-3.5 w-3.5" /> Note interne (non stampate)
@@ -378,5 +416,44 @@ function SchedaCard({
         )
       )}
     </Card>
+  );
+}
+
+/** Copia una scheda su un altro cliente (es. amici o coppie che si allenano insieme). */
+function CopiaSuCliente({ schedaId, esclusoId, onChiudi }: { schedaId: string; esclusoId: string; onChiudi: (esito?: string) => void }) {
+  const [clienti, setClienti] = useState<{ id: string; nome: string; cognome: string }[]>([]);
+  const [q, setQ] = useState("");
+  const [errore, setErrore] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ id: string; nome: string; cognome: string }[]>("/api/clienti").then((l) => setClienti(l.filter((c) => c.id !== esclusoId))).catch((e) => setErrore(e.message));
+  }, [esclusoId]);
+  const filtrati = clienti.filter((c) => `${c.nome} ${c.cognome}`.toLowerCase().includes(q.toLowerCase())).slice(0, 30);
+
+  async function copia(c: { id: string; nome: string; cognome: string }) {
+    try {
+      const r = await api<{ clienteId: string; avvisoProblematiche: boolean }>(`/api/schede/${schedaId}/duplica`, { method: "POST", json: { clienteId: c.id } });
+      onChiudi(
+        `Scheda copiata su ${c.nome} ${c.cognome}.${r.avvisoProblematiche ? " Attenzione: questo cliente ha problematiche fisiche registrate, controlla gli esercizi." : ""}`,
+      );
+    } catch (e) {
+      setErrore((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => onChiudi()}>
+      <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <h2 className="mb-3 text-xl font-bold">Copia la scheda su…</h2>
+        <input className="campo mb-3" placeholder="Cerca cliente…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        {errore && <Avviso tipo="errore">{errore}</Avviso>}
+        <div className="divide-y divide-slate-100">
+          {filtrati.map((c) => (
+            <button key={c.id} onClick={() => copia(c)} className="block w-full px-2 py-3 text-left font-medium hover:bg-slate-50">
+              {c.cognome} {c.nome}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

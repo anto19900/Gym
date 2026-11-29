@@ -29,7 +29,7 @@ const cartella = fs.mkdtempSync(path.join(os.tmpdir(), "gym-carico-"));
 const fileDb = path.join(cartella, "carico.db");
 
 // Soglie (ms, 95° percentile) oltre le quali il test fallisce
-const SOGLIE = { "elenco clienti": 800, "ricerca cliente": 400, "pagina cliente": 400, "PDF scheda": 2500, "salva scheda": 600, "elenco conversazioni": 400, "salvataggio automatico": 400 };
+const SOGLIE = { "pagina Home": 800, "importa 500 clienti": 5000, "salva misura": 400, "elenco clienti": 800, "ricerca cliente": 400, "pagina cliente": 400, "PDF scheda": 2500, "salva scheda": 600, "elenco conversazioni": 400, "salvataggio automatico": 400 };
 
 const tempi = {};
 const errori = [];
@@ -168,6 +168,35 @@ async function main() {
   );
   console.log(`  fatto in ${((performance.now() - t1) / 1000).toFixed(1)} s`);
 
+  // 1b. Misure (4 per cliente) e abbonamenti (2 per cliente)
+  console.log("▶ Aggiungo misure e abbonamenti…");
+  await inParallelo(
+    clienti.flatMap((c, i) =>
+      Array.from({ length: 4 }, (_, k) => () =>
+        chiama("salva misura", "POST", `/api/clienti/${c.id}/misure`, { data: `2026-0${k + 5}-15`, peso: 70 + (i % 20) - k, grasso: 20 + (i % 10) - k / 2, vita: 85 + (i % 15) - k }),
+      ),
+    ),
+    8,
+  );
+  await inParallelo(
+    clienti.flatMap((c, i) => [
+      () => chiama("salva abbonamento", "POST", `/api/clienti/${c.id}/abbonamenti`, { tipo: "Mensile", inizio: "2026-09-01", scadenza: "2026-09-30", pagato: true }),
+      () => chiama("salva abbonamento", "POST", `/api/clienti/${c.id}/abbonamenti`, { tipo: "Trimestrale", inizio: "2026-10-01", scadenza: `2026-12-${String(1 + (i % 28)).padStart(2, "0")}`, pagato: i % 3 !== 0 }),
+    ]),
+    8,
+  );
+
+  // 1c. Importazione di 500 clienti da file (con 50 doppioni)
+  console.log("▶ Importo 500 clienti da un file CSV…");
+  const csv = "Nome;Cognome;Telefono;Email;Età\n" + Array.from({ length: 500 }, (_, i) => `Import${i % 450};Prova;340${String(i).padStart(7, "0")};imp${i}@example.com;${20 + (i % 50)}`).join("\n");
+  const fd = new FormData();
+  fd.append("file", new Blob([csv], { type: "text/csv" }), "clienti.csv");
+  const t0 = performance.now();
+  const anteprima = await (await fetch(`${BASE}/api/clienti/importa`, { method: "POST", body: fd })).json();
+  const imp = await chiama("importa 500 clienti", "POST", "/api/clienti/importa", { righe: anteprima.righe.map(({ giaPresente, ...r }) => r) });
+  (tempi["importa 500 clienti"] ??= []).push(performance.now() - t0);
+  if (imp?.importati !== 450) errori.push(`importazione: attesi 450 nuovi, importati ${imp?.importati}`);
+
   // 2. Conversazioni e salvataggi automatici concorrenti
   console.log("▶ Creo 200 conversazioni e 400 salvataggi automatici in parallelo…");
   const conv = (
@@ -193,6 +222,7 @@ async function main() {
   await inParallelo(Array.from({ length: 60 }, () => () => chiama("PDF scheda", "GET", `/api/schede/${caso(schedeConfermate)}/pdf`)), 4);
   await inParallelo(Array.from({ length: 30 }, () => () => chiama("elenco conversazioni", "GET", "/api/conversazioni")), 3);
   await inParallelo(Array.from({ length: 20 }, () => () => chiama("libreria esercizi", "GET", "/api/esercizi")), 3);
+  await inParallelo(Array.from({ length: 20 }, () => () => chiama("pagina Home", "GET", "/api/dashboard")), 2);
 
   // 4. Traffico misto
   console.log("▶ Traffico misto: 300 richieste, 20 alla volta…");
@@ -203,7 +233,7 @@ async function main() {
         case 0: return chiama("misto: elenco", "GET", "/api/clienti");
         case 1: return chiama("misto: cliente", "GET", `/api/clienti/${c.id}`);
         case 2: return chiama("misto: salva scheda", "POST", "/api/schede", { scheda: scheda(c.nome, c.cognome, i), clienteId: c.id }).then((r) => r && schedeConfermate.push(r.id));
-        case 3: return chiama("misto: note", "PATCH", `/api/schede/${caso(schedeConfermate)}`, { noteInterne: `nota ${i}` });
+        case 3: return i % 2 ? chiama("misto: note", "PATCH", `/api/schede/${caso(schedeConfermate)}`, { noteInterne: `nota ${i}` }) : chiama("misto: Home", "GET", "/api/dashboard");
         default: return chiama("misto: autosave", "PUT", `/api/conversazioni/${caso(conv).id}`, { messaggi: [{ role: "user", content: `m ${i}` }] });
       }
     }),

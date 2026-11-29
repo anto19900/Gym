@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageSquarePlus, Users, Settings, Dumbbell } from "lucide-react";
+import { MessageSquarePlus, Users, Settings, Dumbbell, Home, LayoutTemplate } from "lucide-react";
 
 const VOCI = [
+  { href: "/", etichetta: "Home", icona: Home },
   { href: "/nuova-scheda", etichetta: "Nuova Scheda", icona: MessageSquarePlus },
   { href: "/clienti", etichetta: "Clienti e Archivio", icona: Users },
+  { href: "/modelli", etichetta: "Modelli", icona: LayoutTemplate },
   { href: "/impostazioni", etichetta: "Impostazioni", icona: Settings },
 ];
 
@@ -25,7 +27,7 @@ export function Sidebar() {
       </div>
       <nav className="flex flex-1 flex-row gap-1 md:flex-col md:gap-2">
         {VOCI.map(({ href, etichetta, icona: Icona }) => {
-          const attiva = path.startsWith(href);
+          const attiva = href === "/" ? path === "/" : path.startsWith(href);
           return (
             <Link
               key={href}

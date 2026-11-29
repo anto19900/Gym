@@ -69,6 +69,15 @@ Sui modelli che lo supportano l'app attiva il **fallback lato server** (`fallbac
 
 ## Funzioni principali
 
+- **Home**: schede da rinnovare (con «Rinnova» in un clic), abbonamenti scaduti o in scadenza (con promemoria WhatsApp già scritto), bozze da completare, clienti senza scheda, pagamenti in sospeso.
+- **Modelli di scheda** (menu *Modelli*): schede tipo riutilizzabili, senza dati personali. In *Nuova Scheda* → «Parti da un modello»: l'AI lo adatta al cliente oppure si usa così com'è. Si salvano dalla chat o dall'archivio («Salva come modello»).
+- **Misure e progressi** (pagina cliente): peso, % massa grassa, circonferenze con data; grafico di una misura alla volta con variazione dalla prima misura; l'AI usa le ultime misure per la progressione.
+- **Abbonamenti e pagamenti** (pagina cliente): tipo, scadenza, importo, pagato sì/no, rinnovo in un clic, promemoria WhatsApp (testo in *Impostazioni → Invio e promemoria*).
+- **Importa clienti da Excel/CSV** (*Clienti → Importa da Excel*): riconosce le colonne (anche «Nome e cognome», «Data di nascita», «Cellulare»…), anteprima, doppioni saltati.
+- **Copia scheda su un altro cliente** dall'archivio, con i dati del nuovo cliente.
+- **Privacy / GDPR**: consenso (con data) per i dati sanitari, modulo di informativa da stampare e far firmare (*Impostazioni → Privacy*), esportazione di tutti i dati del cliente, cancellazione completa (anche delle conversazioni). Protezione CSRF sulle API.
+- **Backup automatico su cloud** (programma desktop, *Impostazioni → Backup su cloud*): copia giornaliera coerente in una cartella OneDrive / Google Drive / Dropbox, ultime 30 copie.
+
 - **Invio al cliente**: dalla chat o dall'archivio, pulsante *Invia*:
   - **WhatsApp**: apre la chat del cliente con il messaggio già scritto e salva il PDF (in *Documenti\\Schede Palestra*, mostrato nella cartella) pronto da allegare. WhatsApp non permette di allegare file tramite link.
   - **Email**: invia il PDF allegato tramite la tua casella (*Impostazioni → Invio schede*; per Gmail serve una «password per le app»).
@@ -97,6 +106,10 @@ Il file `GymSchede-Setup-<versione>.exe` viene compilato automaticamente su Wind
 - **a mano**: *Actions → Installer Windows → Run workflow*.
 
 Da un PC Windows con Node.js lo si può compilare anche in locale con `npm ci` e poi `npm run desktop:exe` (il risultato è in `dist-desktop/`).
+
+### Requisiti del PC
+
+**Windows 10 o Windows 11 a 64 bit.** Il programma usa Electron 45 e Node.js 22, che non funzionano su Windows XP, Vista, 7, 8 o 8.1 (né su Windows a 32 bit): su quei PC l'installer si ferma con un messaggio chiaro invece di installare un programma che non partirebbe. Windows XP non ha più browser moderni né le connessioni sicure (TLS 1.2/1.3) richieste per parlare con l'AI.
 
 ### Installazione dal cliente
 

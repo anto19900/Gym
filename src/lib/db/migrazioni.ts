@@ -149,4 +149,63 @@ ALTER TABLE "Impostazioni" ADD COLUMN "smtpPassword" TEXT NOT NULL DEFAULT '';
 ALTER TABLE "Impostazioni" ADD COLUMN "smtpMittente" TEXT NOT NULL DEFAULT '';
 `,
   },
+  {
+    // Misure, abbonamenti, modelli di scheda, consenso privacy e promemoria.
+    nome: "0004_misure_abbonamenti_modelli_privacy",
+    sql: `
+CREATE TABLE "Misura" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "clienteId" TEXT NOT NULL,
+    "data" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "peso" REAL,
+    "grasso" REAL,
+    "vita" REAL,
+    "fianchi" REAL,
+    "petto" REAL,
+    "braccio" REAL,
+    "coscia" REAL,
+    "note" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Misura_clienteId_fkey" FOREIGN KEY ("clienteId") REFERENCES "Cliente" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE INDEX "Misura_clienteId_data_idx" ON "Misura"("clienteId", "data");
+
+CREATE TABLE "Abbonamento" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "clienteId" TEXT NOT NULL,
+    "tipo" TEXT NOT NULL DEFAULT 'Mensile',
+    "inizio" DATETIME NOT NULL,
+    "scadenza" DATETIME NOT NULL,
+    "importo" REAL,
+    "pagato" BOOLEAN NOT NULL DEFAULT false,
+    "note" TEXT NOT NULL DEFAULT '',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Abbonamento_clienteId_fkey" FOREIGN KEY ("clienteId") REFERENCES "Cliente" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE INDEX "Abbonamento_clienteId_scadenza_idx" ON "Abbonamento"("clienteId", "scadenza");
+
+CREATE INDEX "Abbonamento_scadenza_idx" ON "Abbonamento"("scadenza");
+
+CREATE TABLE "Modello" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "nome" TEXT NOT NULL,
+    "descrizione" TEXT NOT NULL DEFAULT '',
+    "contenuto" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL
+);
+
+ALTER TABLE "Cliente" ADD COLUMN "consensoPrivacy" BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE "Cliente" ADD COLUMN "consensoData" DATETIME;
+
+ALTER TABLE "Impostazioni" ADD COLUMN "testoPromemoria" TEXT NOT NULL DEFAULT 'Ciao {nome}! Ti ricordiamo che il tuo abbonamento «{abbonamento}» scade il {scadenza}. Passa in segreteria per rinnovarlo. A presto!';
+
+ALTER TABLE "Impostazioni" ADD COLUMN "titolareTrattamento" TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE "Impostazioni" ADD COLUMN "testoPrivacy" TEXT NOT NULL DEFAULT '';
+`,
+  },
 ];
